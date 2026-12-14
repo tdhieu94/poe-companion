@@ -244,7 +244,9 @@ pub fn ninja_builds_url(class: Option<&str>) -> String {
 
 /// Opens poe.ninja's build list (filtered to `class`, a class or ascendancy
 /// name) in its own window: just a browser view, the app reads nothing from it.
-#[tauri::command]
+// async: building a window inside a sync command deadlocks on Windows
+// (the window waits for the main thread, which is running this command).
+#[tauri::command(async)]
 pub fn open_ninja_builds(app: tauri::AppHandle, class: Option<String>) -> R<()> {
     use tauri::Manager;
     let url: tauri::Url = ninja_builds_url(class.as_deref()).parse().map_err(err)?;
@@ -385,7 +387,9 @@ pub fn rare_search(state: State<AppState>, text: String, filters: Vec<market::tr
 
 /// Opens the official trade site search in the app's own "trade" window
 /// (sign in there once if the site asks; the window keeps its cookies).
-#[tauri::command]
+// async: building a window inside a sync command deadlocks on Windows
+// (the window waits for the main thread, which is running this command).
+#[tauri::command(async)]
 pub fn open_trade(app: tauri::AppHandle, url: String) -> R<()> {
     use tauri::Manager;
     if !url.starts_with("https://www.pathofexile.com/trade/") {
