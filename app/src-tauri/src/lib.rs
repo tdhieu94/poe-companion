@@ -77,6 +77,7 @@ pub fn run() {
             commands::get_settings,
             commands::set_settings,
             commands::client_txt_status,
+            commands::node_stats,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

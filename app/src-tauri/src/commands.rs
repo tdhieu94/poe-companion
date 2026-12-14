@@ -70,3 +70,10 @@ pub fn client_txt_status(state: State<AppState>) -> ClientTxtStatus {
     let p = current_client_txt(&state);
     ClientTxtStatus { exists: p.exists(), path: p.display().to_string() }
 }
+
+/// Stat lines of tree nodes, for the overlay's one-line descriptions.
+#[tauri::command]
+pub fn node_stats(ids: Vec<u32>) -> Vec<Vec<String>> {
+    let t = PassiveTree::bundled();
+    ids.iter().map(|id| t.nodes.get(id).map(|n| n.stats.clone()).unwrap_or_default()).collect()
+}
