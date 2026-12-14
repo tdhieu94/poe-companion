@@ -26,6 +26,7 @@ fn shadow_plan_on_real_tree() {
         ascendancy: Some("Trickster".into()),
         level: 20,
         specs: vec![TreeSpec { title: "Lv 20".into(), tree_version: "3_30".into(), nodes: nodes.clone(), mastery_effects: vec![] }],
+        ..Default::default()
     };
     let plan = build_plan(t, &build);
     assert!(plan.warnings.is_empty(), "{:?}", plan.warnings);

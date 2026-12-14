@@ -1,14 +1,24 @@
 //! Decodes Path of Building (POE1) export codes.
+mod items;
+mod skills;
+
+pub use items::{parse_item_text, Item, ItemSet, Mod, Rarity};
+pub use skills::{Gem, SkillGroup, SkillSet};
 use base64::Engine;
 use serde::Serialize;
 use std::io::{Read, Write};
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct PobBuild {
     pub class_name: String,
     pub ascendancy: Option<String>,
     pub level: u32,
     pub specs: Vec<TreeSpec>,
+    pub items: Vec<Item>,
+    pub item_sets: Vec<ItemSet>,
+    pub skill_sets: Vec<SkillSet>,
+    /// (tree node id, item id) of jewels socketed in the active spec.
+    pub jewel_sockets: Vec<(u32, u32)>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -83,7 +93,81 @@ fn parse_xml(xml: &str) -> Result<PobBuild, PobError> {
             mastery_effects: parse_masteries(s.attribute("masteryEffects").unwrap_or_default()),
         })
         .collect();
-    Ok(PobBuild { class_name, ascendancy, level, specs })
+    let active_spec: usize = doc
+        .descendants()
+        .find(|n| n.has_tag_name("Tree"))
+        .and_then(|t| t.attribute("activeSpec"))
+        .and_then(|a| a.parse().ok())
+        .unwrap_or(1);
+    let jewel_sockets = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("Spec"))
+        .nth(active_spec.saturating_sub(1))
+        .map(|spec| {
+            spec.descendants()
+                .filter(|n| n.has_tag_name("Socket"))
+                .filter_map(|s| Some((s.attribute("nodeId")?.parse().ok()?, s.attribute("itemId")?.parse().ok()?)))
+                .filter(|&(_, item): &(u32, u32)| item != 0)
+                .collect()
+        })
+        .unwrap_or_default();
+    let items = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("Item"))
+        .filter_map(|n| {
+            let id = n.attribute("id")?.parse().ok()?;
+            let text: String = n.children().filter_map(|c| c.text()).collect();
+            Some(parse_item_text(id, &text))
+        })
+        .collect();
+    let item_sets = doc
+        .descendants()
+        .filter(|n| n.has_tag_name("ItemSet"))
+        .map(|set| ItemSet {
+            title: set.attribute("title").unwrap_or("Default").to_string(),
+            slots: set
+                .children()
+                .filter(|c| c.has_tag_name("Slot"))
+                .filter_map(|c| Some((c.attribute("name")?.to_string(), c.attribute("itemId")?.parse().ok()?)))
+                .filter(|(_, id): &(String, u32)| *id != 0)
+                .collect(),
+        })
+        .collect();
+    let skill_sets = parse_skill_sets(&doc);
+    Ok(PobBuild { class_name, ascendancy, level, specs, items, item_sets, skill_sets, jewel_sockets })
+}
+
+fn parse_skill_sets(doc: &roxmltree::Document) -> Vec<SkillSet> {
+    let group = |s: roxmltree::Node| SkillGroup {
+        slot: s.attribute("slot").filter(|v| !v.is_empty()).map(str::to_string),
+        label: s.attribute("label").filter(|v| !v.is_empty()).map(str::to_string),
+        enabled: s.attribute("enabled") != Some("false"),
+        main_active: s.attribute("mainActiveSkill").and_then(|v| v.parse().ok()).unwrap_or(1),
+        gems: s
+            .children()
+            .filter(|g| g.has_tag_name("Gem"))
+            .map(|g| Gem {
+                name: g.attribute("nameSpec").unwrap_or_default().to_string(),
+                level: g.attribute("level").and_then(|v| v.parse().ok()).unwrap_or(1),
+                quality: g.attribute("quality").and_then(|v| v.parse().ok()).unwrap_or(0),
+                enabled: g.attribute("enabled") != Some("false"),
+            })
+            .collect(),
+    };
+    let Some(skills) = doc.descendants().find(|n| n.has_tag_name("Skills")) else { return vec![] };
+    let sets: Vec<SkillSet> = skills
+        .children()
+        .filter(|n| n.has_tag_name("SkillSet"))
+        .map(|set| SkillSet {
+            title: set.attribute("title").unwrap_or("Default").to_string(),
+            groups: set.children().filter(|c| c.has_tag_name("Skill")).map(group).collect(),
+        })
+        .collect();
+    if !sets.is_empty() {
+        return sets;
+    }
+    // Older PoB files: <Skill> directly under <Skills>.
+    vec![SkillSet { title: "Default".into(), groups: skills.children().filter(|c| c.has_tag_name("Skill")).map(group).collect() }]
 }
 
 fn parse_ids(s: &str) -> Vec<u32> {
@@ -186,6 +270,56 @@ mod tests {
     #[test]
     fn not_a_build_xml_is_error() {
         assert!(matches!(decode_build_code(&encode_xml_for_test("<Foo/>")), Err(PobError::Xml(_))));
+    }
+
+    const FULL: &str = include_str!("../tests/fixtures/full.xml");
+
+    #[test]
+    fn items_parsed() {
+        let b = decode_build_code(&encode_xml_for_test(FULL)).unwrap();
+        assert_eq!(b.items.len(), 3);
+        let body = b.items.iter().find(|i| i.id == 1).unwrap();
+        assert_eq!(body.name, "Doom Shell");
+        assert_eq!(body.explicits.len(), 3);
+    }
+
+    #[test]
+    fn item_sets_and_slots() {
+        let b = decode_build_code(&encode_xml_for_test(FULL)).unwrap();
+        assert_eq!(b.item_sets.len(), 2);
+        assert_eq!(b.item_sets[0].title, "Leveling");
+        assert_eq!(b.item_sets[0].slots, vec![("Body Armour".to_string(), 2)]);
+        assert_eq!(b.item_sets[1].slots, vec![("Body Armour".to_string(), 1)]);
+    }
+
+    #[test]
+    fn skill_sets_and_main_gem() {
+        let b = decode_build_code(&encode_xml_for_test(FULL)).unwrap();
+        assert_eq!(b.skill_sets.len(), 2);
+        let end = &b.skill_sets[1];
+        assert_eq!(end.title, "Endgame");
+        assert_eq!(end.groups.len(), 2);
+        let g = &end.groups[0];
+        assert_eq!(g.slot.as_deref(), Some("Body Armour"));
+        assert_eq!(g.label.as_deref(), Some("Main"));
+        assert_eq!(g.main_active, 1);
+        assert_eq!(g.gems[0].name, "Cold Snap");
+        assert_eq!((g.gems[0].level, g.gems[0].quality), (21, 20));
+        assert!(!end.groups[1].enabled);
+    }
+
+    #[test]
+    fn legacy_skills_without_skillset() {
+        let b = decode_build_code(&encode_xml_for_test(include_str!("../tests/fixtures/legacy_skills.xml"))).unwrap();
+        assert_eq!(b.skill_sets.len(), 1);
+        assert_eq!(b.skill_sets[0].title, "Default");
+        assert_eq!(b.skill_sets[0].groups[0].gems[0].name, "Freezing Pulse");
+    }
+
+    #[test]
+    fn jewel_sockets_of_active_spec() {
+        let b = decode_build_code(&encode_xml_for_test(FULL)).unwrap();
+        assert_eq!(b.jewel_sockets, vec![(26725, 3)]);
     }
 
     #[test]
