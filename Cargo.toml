@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/poe-log", "crates/pob"]
+members = ["crates/poe-log", "crates/pob", "crates/passive-tree", "tools/tree-import"]
 
 [workspace.package]
 edition = "2021"

@@ -1,0 +1,19 @@
+{
+  "version": "3_30@mini",
+  "class_starts": {"Shadow": 1},
+  "nodes": {
+    "1":  {"id": 1,  "name": "SIX",   "kind": "ClassStart", "group": 1, "x": 0,   "y": 0,   "neighbors": [2, 4]},
+    "2":  {"id": 2,  "name": "Int",   "kind": "Small",   "group": 10, "x": 100, "y": 0,   "stats": ["+10 Intelligence"], "neighbors": [1, 3]},
+    "3":  {"id": 3,  "name": "Near",  "kind": "Notable", "group": 10, "x": 200, "y": 0,   "stats": ["10% more Near"], "neighbors": [2]},
+    "4":  {"id": 4,  "name": "Dex",   "kind": "Small",   "group": 20, "x": 0,   "y": 100, "neighbors": [1, 5]},
+    "5":  {"id": 5,  "name": "Dex",   "kind": "Small",   "group": 20, "x": 0,   "y": 200, "neighbors": [4, 6]},
+    "6":  {"id": 6,  "name": "Dex",   "kind": "Small",   "group": 20, "x": 0,   "y": 300, "neighbors": [5, 7]},
+    "7":  {"id": 7,  "name": "Far",   "kind": "Notable", "group": 20, "x": 0,   "y": 400, "neighbors": [6]},
+    "8":  {"id": 8,  "name": "Life Mastery", "kind": "Mastery", "group": 10, "x": 150, "y": 50,
+           "mastery_effects": [{"id": 100, "stats": ["+10 to maximum Life"]}, {"id": 101, "stats": ["+5% Life"]}]},
+    "20": {"id": 20, "name": "Trickster", "kind": "AscendancyStart", "ascendancy": "Trickster", "group": 99, "x": 900, "y": 900, "neighbors": [21]},
+    "21": {"id": 21, "name": "Evasion",   "kind": "Small",   "ascendancy": "Trickster", "group": 99, "x": 950, "y": 900, "neighbors": [20, 22]},
+    "22": {"id": 22, "name": "Polymath",  "kind": "Notable", "ascendancy": "Trickster", "group": 99, "x": 1000, "y": 900, "neighbors": [21]},
+    "30": {"id": 30, "name": "Island",    "kind": "Small",   "group": 30, "x": 5000, "y": 5000}
+  }
+}
