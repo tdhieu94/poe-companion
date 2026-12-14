@@ -166,22 +166,24 @@ pub fn looks_like_item(text: &str) -> bool {
 }
 
 /// Watches the clipboard; each newly copied item is priced and shown on the
-/// overlay (and in the main window's price page).
+/// overlay (and in the main window's price page). A copied PoB code is
+/// offered as a build (see `ninja`).
 pub fn spawn_clipboard_watch(app: AppHandle) {
     std::thread::spawn(move || {
         let mut last = app.clipboard().read_text().unwrap_or_default();
         loop {
             std::thread::sleep(Duration::from_millis(300));
             let state = app.state::<AppState>();
-            if !state.settings.lock().unwrap().price_on_copy {
-                continue;
-            }
             let Ok(text) = app.clipboard().read_text() else { continue };
             if text == last {
                 continue;
             }
             last = text.clone();
-            if !looks_like_item(&text) {
+            if crate::ninja::looks_like_pob(&text) {
+                crate::ninja::on_pob_copied(&app, &text);
+                continue;
+            }
+            if !state.settings.lock().unwrap().price_on_copy || !looks_like_item(&text) {
                 continue;
             }
             let _ = app.emit("price-pending", ());

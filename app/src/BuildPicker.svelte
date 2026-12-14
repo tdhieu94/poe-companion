@@ -58,7 +58,28 @@
 
 <section>
   <h1>Chọn hướng build cho {character}</h1>
-  <p class="hint">Lọc theo class, ascendancy, skill rồi bấm "Chọn build này". App sẽ hướng dẫn passive, gem, đồ theo từng cấp.</p>
+  <p class="hint">Chọn một build, app sẽ hướng dẫn passive, gem, đồ theo từng cấp.</p>
+  <div class="ninja">
+    <h3>Chọn bất kỳ build nào trên poe.ninja</h3>
+    <ol>
+      <li>
+        <button class="primary" onclick={() => openNinjaBuilds(asc || cls || null, character)}>Mở poe.ninja Builds{asc || cls ? ` (${asc || cls})` : ""}</button>
+        (lọc theo Class/Ascendancy nếu bạn chọn ở phần thư viện bên dưới).
+      </li>
+      <li>Bấm vào một nhân vật bạn thích.</li>
+      <li>Bấm nút vàng <b>⚔ Dùng build này cho tool</b> ở góc dưới bên phải. Xong: tool tự tạo hướng dẫn theo cấp cho {character}.</li>
+    </ol>
+    <details>
+      <summary>Có link hoặc mã PoB từ chỗ khác (pobb.in, guide…)?</summary>
+      <div class="row">
+        <input bind:value={link} placeholder="https://pobb.in/...  hoặc mã PoB" />
+        <button onclick={add} disabled={!!busy || !link.trim()}>{busy === "link" ? "Đang tải…" : "Dùng build này"}</button>
+      </div>
+      <p class="hint">Mẹo: chỉ cần chép mã PoB (Ctrl+C) là tool tự hỏi bạn có muốn dùng không.</p>
+    </details>
+  </div>
+
+  <h3 class="lib">Hoặc chọn trong thư viện build có sẵn</h3>
   <div class="filters">
     <label>Class
       <select bind:value={cls} onchange={() => { asc = ""; skill = ""; }}>
@@ -104,25 +125,10 @@
     {/each}
   </div>
 
-  <div class="ninja">
-    <h3>Hoặc lấy build đang hot từ poe.ninja</h3>
-    <ol>
-      <li>
-        <button onclick={() => openNinjaBuilds(asc || cls || null)}>Mở poe.ninja Builds{asc || cls ? ` (${asc || cls})` : ""}</button>
-        — đã lọc sẵn theo Class/Ascendancy bạn chọn ở trên.
-      </li>
-      <li>Bấm vào một nhân vật, tìm nút <b>Path of Building</b> và sao chép link (hoặc mã) PoB.</li>
-      <li>Dán vào ô dưới và bấm <b>Dùng build này</b>: app tạo hướng dẫn theo cấp và chọn luôn cho {character}.</li>
-    </ol>
-    <div class="row">
-      <input bind:value={link} placeholder="https://poe.ninja/poe1/pob/...  hoặc mã PoB" />
-      <button onclick={add} disabled={!!busy || !link.trim()}>{busy === "link" ? "Đang tải…" : "Dùng build này"}</button>
-    </div>
-    <p class="hint">Cũng nhận link pobb.in, pob.codes, pastebin. App không đọc gì từ trang poe.ninja; chỉ tải đúng build bạn dán.</p>
-  </div>
 </section>
 
 <style>
+  .lib { margin: 18px 0 8px; }
   .filters { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
   h1 { margin: 0 0 4px; font-size: 20px; }
   select { min-width: 160px; display: block; margin-top: 4px; }
@@ -138,7 +144,7 @@
   .hint { color: #999; font-size: 12px; }
   .row { display: flex; gap: 8px; }
 
-  .ninja { margin-top: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .ninja { margin-top: 10px; border-color: var(--gold-dim); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
   .ninja h3 { margin: 0 0 6px; font-size: 15px; }
   .ninja ol { margin: 4px 0 8px; padding-left: 20px; }
   .ninja li { margin: 4px 0; }
