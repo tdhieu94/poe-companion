@@ -89,7 +89,7 @@ pub fn overlay_state(state: State<AppState>) -> Option<crate::watcher::LevelUpPa
 
 // ---- Build library ----
 
-use build_guide::{catalog, download_url, fetch_code, make_guide, stage_for_level, BuildGuide, CatalogEntry, Defense, Style};
+use build_guide::{catalog, download_url, fetch_code, make_guide, make_guide_with_hint, stage_for_level, BuildGuide, CatalogEntry, Defense, Style};
 use plan_store::PlanStore;
 
 /// Bundled catalog plus builds the user added by link.
@@ -109,7 +109,7 @@ pub fn guide_for(store: &PlanStore, character: &str) -> Option<BuildGuide> {
     let entry = all_entries(store).into_iter().find(|e| e.id == id)?;
     let code = store.cached_pob(&entry.pob_url).ok()??;
     let build = pob::decode_build_code(&code).ok()?;
-    Some(make_guide(&entry.id, &build, &entry.stages, entry.defense))
+    Some(make_guide_with_hint(&entry.id, &build, &entry.stages, entry.defense, Some(&entry.main_skill)))
 }
 
 /// Downloads the PoB code (without holding the store lock) and caches it.
@@ -146,7 +146,7 @@ fn apply_build(state: &AppState, character: &str, entry_id: &str, refresh: bool)
         .ok_or("Không thấy build này trong thư viện")?;
     let code = load_code(state, &entry.pob_url, refresh)?;
     let build = pob::decode_build_code(&code).map_err(err)?;
-    let guide = make_guide(&entry.id, &build, &entry.stages, entry.defense);
+    let guide = make_guide_with_hint(&entry.id, &build, &entry.stages, entry.defense, Some(&entry.main_skill));
     let store = state.store.lock().unwrap();
     store.choose_build(character, &entry.id).map_err(err)?;
     store.save(&entry.name, Some(character), &guide.plan).map_err(err)?;

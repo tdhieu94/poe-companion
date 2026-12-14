@@ -29,8 +29,8 @@ fn fixture() -> pob::PobBuild {
 #[test]
 fn guide_from_fixture() {
     let rules = vec![
-        StageRule { title_match: "Leveling".into(), from_level: 1, to_level: 60 },
-        StageRule { title_match: "Endgame".into(), from_level: 61, to_level: 100 },
+        StageRule { name: String::new(), title_match: "Leveling".into(), from_level: 1, to_level: 60 },
+        StageRule { name: String::new(), title_match: "Endgame".into(), from_level: 61, to_level: 100 },
     ];
     let g = make_guide("x", &fixture(), &rules, Defense::Life);
     assert_eq!(g.entry_id, "x");
@@ -51,4 +51,41 @@ fn guide_from_fixture() {
     assert!(end.jewels[0].core.iter().any(|m| m.contains("Cold Damage")));
     assert_eq!(g.stages[0].main_skill.as_deref(), Some("Frostbolt"));
     assert_eq!(g.stages[0].gear[0].item.name, "Tabula Rasa");
+}
+
+fn group(gems: &[&str]) -> pob::SkillGroup {
+    pob::SkillGroup {
+        slot: None,
+        label: None,
+        enabled: true,
+        gems: gems.iter().map(|g| pob::Gem { name: g.to_string(), level: 1, quality: 0, enabled: true }).collect(),
+        main_active: 1,
+    }
+}
+
+fn with_groups(groups: Vec<pob::SkillGroup>) -> pob::PobBuild {
+    let mut b = fixture();
+    b.skill_sets = vec![pob::SkillSet { title: "Endgame".into(), groups }];
+    b
+}
+
+#[test]
+fn main_skill_prefers_hint() {
+    let b = with_groups(vec![
+        group(&["Cold Snap", "Hypothermia", "Elemental Focus", "Controlled Destruction"]),
+        group(&["Boneshatter of Complex Trauma", "Ruthless"]),
+    ]);
+    let g = make_guide_with_hint("x", &b, &[], Defense::Life, Some("Boneshatter"));
+    assert_eq!(g.stages.last().unwrap().main_skill.as_deref(), Some("Boneshatter of Complex Trauma"));
+}
+
+#[test]
+fn main_skill_ignores_utility_groups() {
+    let b = with_groups(vec![
+        group(&["Cold Snap", "Hypothermia", "Elemental Focus"]),
+        group(&["War Banner", "Enlighten", "Increased Duration", "Less Duration"]),
+        group(&["Blood Rage", "Increased Duration", "Cast when Damage Taken"]),
+    ]);
+    let g = make_guide("x", &b, &[], Defense::Life);
+    assert_eq!(g.stages.last().unwrap().main_skill.as_deref(), Some("Cold Snap"));
 }

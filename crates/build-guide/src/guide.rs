@@ -30,6 +30,18 @@ pub struct GuideStage {
 pub struct BuildGuide { pub entry_id: String, pub plan: Plan, pub stages: Vec<GuideStage> }
 
 pub fn make_guide(entry_id: &str, build: &PobBuild, rules: &[StageRule], defense: Defense) -> BuildGuide {
+    make_guide_with_hint(entry_id, build, rules, defense, None)
+}
+
+/// Like `make_guide`; `main_hint` (e.g. the catalog's main skill) picks the
+/// main group when one of its gems contains it.
+pub fn make_guide_with_hint(
+    entry_id: &str,
+    build: &PobBuild,
+    rules: &[StageRule],
+    defense: Defense,
+    main_hint: Option<&str>,
+) -> BuildGuide {
     let db = GemDb::bundled();
     let plan = build_plan(PassiveTree::bundled(), build);
     let stages = build_stages(build, rules);
@@ -43,7 +55,7 @@ pub fn make_guide(entry_id: &str, build: &PobBuild, rules: &[StageRule], defense
                 .and_then(|k| build.skill_sets.get(k))
                 .map(|s| s.groups.clone())
                 .unwrap_or_default();
-            let (main_skill, profile) = main_profile(db, &gems, defense);
+            let (main_skill, profile) = main_profile(db, &gems, defense, main_hint);
             let gear = stage
                 .item_set_index
                 .and_then(|k| build.item_sets.get(k))
@@ -75,17 +87,40 @@ pub fn make_guide(entry_id: &str, build: &PobBuild, rules: &[StageRule], defense
     BuildGuide { entry_id: entry_id.to_string(), plan, stages: out }
 }
 
-/// Main skill: from the enabled group with the most gems, its `main_active`-th
-/// active gem; the profile uses that gem and the supports in its group.
-fn main_profile(db: &GemDb, groups: &[SkillGroup], defense: Defense) -> (Option<String>, BuildProfile) {
-    let group = groups.iter().filter(|g| g.enabled && !g.gems.is_empty()).max_by_key(|g| g.gems.len());
+/// Tags of skills that support a build rather than deal its damage.
+const UTILITY_TAGS: [&str; 10] = ["aura", "curse", "mark", "herald", "guard", "banner", "warcry", "movement", "travel", "blink"];
+
+/// Main skill group: the enabled group whose gem contains `hint`, else the
+/// enabled non-utility group with the most supports (first on ties). Main skill
+/// is its `main_active`-th active gem; the profile uses that gem and the supports.
+fn main_profile<'a>(db: &GemDb, groups: &'a [SkillGroup], defense: Defense, hint: Option<&str>) -> (Option<String>, BuildProfile) {
+    let is_support = |name: &str| db.get(name).map(|g| g.support).unwrap_or(false);
+    let is_utility = |name: &str| db.get(name).is_some_and(|g| g.tags.iter().any(|t| UTILITY_TAGS.contains(&t.as_str())));
+    let live: Vec<&SkillGroup> = groups.iter().filter(|g| g.enabled && !g.gems.is_empty()).collect();
+    let hint = hint.map(str::to_lowercase).filter(|h| !h.is_empty());
+    let by_hint = hint.as_ref().and_then(|h| {
+        live.iter().copied().find(|g| g.gems.iter().any(|x| x.enabled && !is_support(&x.name) && x.name.to_lowercase().contains(h)))
+    });
+    let supports = |g: &SkillGroup| g.gems.iter().filter(|x| x.enabled && is_support(&x.name)).count();
+    let best = |pool: Vec<&'a SkillGroup>| -> Option<&'a SkillGroup> {
+        let mut top: Option<&SkillGroup> = None;
+        for g in pool {
+            if top.map_or(true, |t| supports(g) > supports(t)) {
+                top = Some(g);
+            }
+        }
+        top
+    };
+    let damage: Vec<&SkillGroup> =
+        live.iter().copied().filter(|g| g.gems.iter().any(|x| !is_support(&x.name) && !is_utility(&x.name))).collect();
+    let group = by_hint.or_else(|| best(damage)).or_else(|| best(live.clone()));
     let Some(group) = group else {
         return (None, BuildProfile::from_main_skill(&[], defense));
     };
-    let is_support = |name: &str| db.get(name).map(|g| g.support).unwrap_or(false);
     let actives: Vec<&pob::Gem> = group.gems.iter().filter(|g| !is_support(&g.name)).collect();
-    let main = actives
-        .get(group.main_active.saturating_sub(1))
+    let hinted = hint.as_ref().and_then(|h| actives.iter().find(|g| g.name.to_lowercase().contains(h)));
+    let main = hinted
+        .or(actives.get(group.main_active.saturating_sub(1)))
         .or(actives.first())
         .map(|g| g.name.clone())
         .or_else(|| group.gems.first().map(|g| g.name.clone()));

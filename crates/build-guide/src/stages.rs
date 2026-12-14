@@ -4,7 +4,11 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StageRule {
-    /// Case-insensitive substring of the PoB set titles for this stage.
+    /// Display name; the match text is used when empty.
+    #[serde(default)]
+    pub name: String,
+    /// PoB set title for this stage: `|`-separated alternatives, tried in
+    /// order; each matches a title exactly (case-insensitive) or else as a substring.
     pub title_match: String,
     pub from_level: u32,
     pub to_level: u32,
@@ -29,8 +33,12 @@ pub fn build_stages(build: &PobBuild, rules: &[StageRule]) -> Vec<Stage> {
     let skills: Vec<&str> = build.skill_sets.iter().map(|s| s.title.as_str()).collect();
     let by_pos = |len: usize, i: usize| (len > 0).then(|| i.min(len - 1));
     let pick = |titles: &[&str], m: &str, i: usize| {
-        let m = m.to_lowercase();
-        titles.iter().position(|t| !m.is_empty() && t.to_lowercase().contains(&m)).or_else(|| by_pos(titles.len(), i))
+        let lower: Vec<String> = titles.iter().map(|t| t.to_lowercase()).collect();
+        m.split('|')
+            .map(|a| a.trim().to_lowercase())
+            .filter(|a| !a.is_empty())
+            .find_map(|a| lower.iter().position(|t| *t == a).or_else(|| lower.iter().position(|t| t.contains(&a))))
+            .or_else(|| by_pos(titles.len(), i))
     };
 
     let mut stages: Vec<Stage> = if rules.is_empty() {
@@ -53,7 +61,7 @@ pub fn build_stages(build: &PobBuild, rules: &[StageRule]) -> Vec<Stage> {
             .iter()
             .enumerate()
             .map(|(i, r)| Stage {
-                title: r.title_match.clone(),
+                title: if r.name.is_empty() { r.title_match.clone() } else { r.name.clone() },
                 from_level: r.from_level,
                 to_level: r.to_level,
                 spec_index: pick(&specs, &r.title_match, i),
@@ -97,7 +105,7 @@ mod tests {
     }
 
     fn rule(m: &str, a: u32, b: u32) -> StageRule {
-        StageRule { title_match: m.into(), from_level: a, to_level: b }
+        StageRule { name: String::new(), title_match: m.into(), from_level: a, to_level: b }
     }
 
     #[test]
@@ -164,5 +172,21 @@ mod tests {
         assert_eq!(stage_for_level(&s, 99), 1);
         assert_eq!(stage_for_level(&s, 0), 0);
         assert_eq!(stage_for_level(&[], 10), 0);
+    }
+
+    #[test]
+    fn title_match_alternatives_prefer_exact() {
+        let b = build(&["Early Endgame", "Endgame"], &["Campaign", "Endgame"], &["Act 10", "Act 1"]);
+        let s = build_stages(&b, &[rule("Act 1|Campaign", 1, 50), rule("Nope|Endgame", 51, 100)]);
+        assert_eq!((s[0].spec_index, s[0].item_set_index, s[0].skill_set_index), (Some(0), Some(0), Some(1)));
+        assert_eq!((s[1].spec_index, s[1].item_set_index), (Some(1), Some(1)));
+    }
+
+    #[test]
+    fn rule_name_used_as_title() {
+        let b = build(&["A"], &[], &[]);
+        let mut r = rule("A", 1, 100);
+        r.name = "Đầu map".into();
+        assert_eq!(build_stages(&b, &[r])[0].title, "Đầu map");
     }
 }

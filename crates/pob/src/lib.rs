@@ -40,6 +40,34 @@ pub enum PobError {
     Xml(String),
 }
 
+/// Removes PoB colour codes (`^1`, `^xRRGGBB`) and `{1,2}` link tags from a set title.
+fn clean_title(t: &str) -> String {
+    let mut out = String::new();
+    let mut chars = t.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '^' if chars.peek().is_some_and(|d| d.is_ascii_digit()) => {
+                chars.next();
+            }
+            '^' if chars.peek() == Some(&'x') => {
+                chars.next();
+                for _ in 0..6 {
+                    chars.next_if(|d| d.is_ascii_hexdigit());
+                }
+            }
+            '{' if t.contains('}') => {
+                for d in chars.by_ref() {
+                    if d == '}' {
+                        break;
+                    }
+                }
+            }
+            _ => out.push(c),
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 pub fn decode_build_code(code: &str) -> Result<PobBuild, PobError> {
     let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
     // '.' and ':' never appear in base64, so any of them means a pasted link.
@@ -87,7 +115,7 @@ fn parse_xml(xml: &str) -> Result<PobBuild, PobError> {
         .descendants()
         .filter(|n| n.has_tag_name("Spec"))
         .map(|s| TreeSpec {
-            title: s.attribute("title").unwrap_or_default().to_string(),
+            title: clean_title(s.attribute("title").unwrap_or_default()),
             tree_version: s.attribute("treeVersion").unwrap_or_default().to_string(),
             nodes: parse_ids(s.attribute("nodes").unwrap_or_default()),
             mastery_effects: parse_masteries(s.attribute("masteryEffects").unwrap_or_default()),
@@ -124,7 +152,7 @@ fn parse_xml(xml: &str) -> Result<PobBuild, PobError> {
         .descendants()
         .filter(|n| n.has_tag_name("ItemSet"))
         .map(|set| ItemSet {
-            title: set.attribute("title").unwrap_or("Default").to_string(),
+            title: clean_title(set.attribute("title").unwrap_or("Default")),
             slots: set
                 .children()
                 .filter(|c| c.has_tag_name("Slot"))
@@ -159,7 +187,7 @@ fn parse_skill_sets(doc: &roxmltree::Document) -> Vec<SkillSet> {
         .children()
         .filter(|n| n.has_tag_name("SkillSet"))
         .map(|set| SkillSet {
-            title: set.attribute("title").unwrap_or("Default").to_string(),
+            title: clean_title(set.attribute("title").unwrap_or("Default")),
             groups: set.children().filter(|c| c.has_tag_name("Skill")).map(group).collect(),
         })
         .collect();
@@ -328,5 +356,15 @@ mod tests {
         let code = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/real.txt")).unwrap();
         let b = decode_build_code(&code).unwrap();
         assert!(!b.specs.is_empty());
+    }
+
+    #[test]
+    fn set_titles_strip_color_codes_and_tags() {
+        let xml = r#"<PathOfBuilding><Build level="1" className="Witch"/><Skills><SkillSet title="^4Level 1-30 {1}"/></Skills><Tree><Spec title="^2Lvl ^x88FF00Act 1 {1,2}" treeVersion="3_30" nodes=""/><Spec title="{3}Endgame" treeVersion="3_30" nodes=""/></Tree><Items><ItemSet title="^1^2Early Game {1}"/></Items></PathOfBuilding>"#;
+        let b = decode_build_code(&encode_xml_for_test(xml)).unwrap();
+        assert_eq!(b.specs[0].title, "Lvl Act 1");
+        assert_eq!(b.specs[1].title, "Endgame");
+        assert_eq!(b.item_sets[0].title, "Early Game");
+        assert_eq!(b.skill_sets[0].title, "Level 1-30");
     }
 }

@@ -16,10 +16,10 @@ fn catalog_links_live() {
                 if b.class_name != e.class {
                     bad.push(format!("{}: class {} != {}", e.id, b.class_name, e.class));
                 }
-                if b.ascendancy.clone().unwrap_or_default() != e.ascendancy {
+                if b.ascendancy.as_ref().is_some_and(|a| *a != e.ascendancy) {
                     bad.push(format!("{}: ascendancy {:?} != {}", e.id, b.ascendancy, e.ascendancy));
                 }
-                let g = make_guide(&e.id, &b, &e.stages, e.defense);
+                let g = make_guide_with_hint(&e.id, &b, &e.stages, e.defense, Some(&e.main_skill));
                 for s in &g.stages {
                     println!("   stage {}-{} {:?}: main {:?}, gear {}, jewels {}", s.stage.from_level, s.stage.to_level, s.stage.title, s.main_skill, s.gear.len(), s.jewels.len());
                 }
