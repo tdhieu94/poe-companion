@@ -1,5 +1,6 @@
 mod commands;
 mod filter;
+mod price;
 mod settings;
 mod watcher;
 
@@ -18,6 +19,8 @@ pub struct AppState {
     pub interactive: Mutex<bool>,
     /// Character and level from the newest level-up line seen this session.
     pub last_level: Mutex<Option<(String, u32)>>,
+    /// poe.ninja price lists and when they were downloaded.
+    pub prices: Mutex<Option<(std::time::Instant, std::sync::Arc<market::PriceDb>)>>,
 }
 
 fn toggle_interactive(app: &tauri::AppHandle) {
@@ -41,6 +44,7 @@ pub fn set_interactive(app: &tauri::AppHandle, on: bool) {
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -71,6 +75,7 @@ pub fn run() {
                 settings_path,
                 interactive: Mutex::new(false),
                 last_level: Mutex::new(None),
+                prices: Mutex::new(None),
             });
             // Windows are created only now (tauri.conf.json has "create": false):
             // their pages call commands right away, which need AppState managed.
@@ -83,6 +88,7 @@ pub fn run() {
             }
             watcher::spawn(app.handle().clone());
             watcher::spawn_passive_sync(app.handle().clone());
+            price::spawn_clipboard_watch(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -109,6 +115,8 @@ pub fn run() {
             commands::overlay_guide,
             commands::close_overlay,
             commands::save_overlay_position,
+            commands::price_check,
+            commands::open_trade,
             commands::open_ninja_builds,
         ])
         .run(tauri::generate_context!())

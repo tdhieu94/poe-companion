@@ -2,9 +2,10 @@
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
   import GemLinks from "./GemLinks.svelte";
+  import PriceCard from "./PriceCard.svelte";
   import {
     closeOverlay, nodeStats, overlayGuide, overlayState, saveOverlayPosition, setStepDone, treeSvg,
-    type GuideStage, type LevelUpPayload,
+    type GuideStage, type LevelUpPayload, type PriceResult,
   } from "./lib/api";
 
   const HIDE_AFTER_MS = 10_000;
@@ -21,6 +22,10 @@
   let svg = $state("");
   let box: HTMLDivElement | undefined = $state();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // Last item copied in game with Ctrl+C, shown on top for a few seconds.
+  let price = $state<PriceResult | null>(null);
+  let pricePending = $state(false);
+  let priceTimer: ReturnType<typeof setTimeout> | undefined;
   const win = getCurrentWindow();
 
   function scheduleHide() {
@@ -97,6 +102,18 @@
     if (interactive) await reload();
     scheduleHide();
   });
+  listen("price-pending", () => {
+    pricePending = true;
+    win.show();
+  });
+  listen<PriceResult>("price-check", (e) => {
+    price = e.payload;
+    pricePending = false;
+    clearTimeout(priceTimer);
+    priceTimer = setTimeout(() => (price = null), HIDE_AFTER_MS);
+    scheduleHide();
+  });
+  listen("price-error", () => (pricePending = false));
   listen("passives-synced", () => {
     if (data) reload();
   });
@@ -108,6 +125,13 @@
 </script>
 
 <div class="box" class:interactive bind:this={box}>
+  {#if pricePending && !price}<div class="price">Đang tra giá…</div>{/if}
+  {#if price}
+    <div class="price">
+      <PriceCard r={price} clickable={interactive} />
+      {#if !interactive}<div class="hint">Bấm Ctrl+Shift+O để mở trang trade.</div>{/if}
+    </div>
+  {/if}
   {#if interactive}
     <div class="bar">
       <span class="drag" role="presentation" onmousedown={() => win.startDragging()} title="Kéo để di chuyển">⠿ POE</span>
@@ -124,7 +148,7 @@
     </div>
   {/if}
 
-  {#if !(interactive && collapsed)}
+  {#if !(interactive && collapsed) && !(price && !interactive)}
     {#if !data && !guide}
       <div class="title">Nhân vật này chưa chọn build. Mở cửa sổ chính để chọn hướng build.</div>
     {:else if !interactive || tab === "passive"}
@@ -195,4 +219,5 @@
   .unique { color: #d9822b; }
   .core { color: #e8c56a; font-size: 12px; padding-left: 68px; }
   .hint { color: #999; font-size: 12px; margin-top: 4px; }
+  .price { margin: 0 0 8px; padding: 8px 10px; border: 1px solid #8a6d33; border-radius: 6px; background: rgba(42, 36, 24, 0.9); }
 </style>

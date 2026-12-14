@@ -4,7 +4,7 @@ export type NodeKind = "Small" | "Notable" | "Keystone" | "JewelSocket" | "Maste
 export interface PlanStep { node_id: number; name: string; kind: NodeKind; checkpoint: string }
 export interface Plan { class_name: string; steps: PlanStep[]; ascendancy_steps: PlanStep[]; warnings: string[] }
 export interface StoredPlan { id: number; character: string | null; title: string; plan: Plan; done: boolean[] }
-export interface Settings { client_txt: string | null; overlay_x: number; overlay_y: number; hotkey: string; account_name: string; base_filter: string | null; filter_on: boolean }
+export interface Settings { client_txt: string | null; overlay_x: number; overlay_y: number; hotkey: string; account_name: string; base_filter: string | null; filter_on: boolean; price_on_copy: boolean; league: string | null }
 export interface ClientTxtStatus { path: string; exists: boolean }
 export interface LevelUpPayload {
   character: string;
@@ -78,3 +78,22 @@ export const saveOverlayPosition = () => invoke<void>("save_overlay_position");
 
 /** Pages of the main window that show the chosen build. */
 export type BuildPage = "now" | "passive" | "gem" | "gear" | "filter";
+
+// ---- Price check ----
+export interface Item {
+  class: string; rarity: string; name: string; base: string; links: number; gem_level: number | null;
+  quality: number; corrupted: boolean; map_tier: number | null; stack: number | null; item_level: number | null;
+}
+export interface Price { chaos: number; divine: number; total_chaos: number; listings: number | null; matched: string }
+export interface PriceResult { item: Item; price: Price | null; league: string; trade_url: string }
+/** Prices item text copied in game with Ctrl+C. */
+export const priceCheck = (text: string) => invoke<PriceResult>("price_check", { text });
+export const openTrade = (url: string) => invoke<void>("open_trade", { url });
+
+/** "12.5c" / "3.2 div" — divines once an item is worth at least one. */
+export function fmtPrice(p: Price, total = false): string {
+  const c = total ? p.total_chaos : p.chaos;
+  const d = total ? p.divine * (p.total_chaos / Math.max(p.chaos, 1e-9)) : p.divine;
+  if (d >= 1) return `${d.toFixed(d >= 10 ? 0 : 1)} div`;
+  return `${c >= 10 ? Math.round(c) : c.toFixed(1)}c`;
+}

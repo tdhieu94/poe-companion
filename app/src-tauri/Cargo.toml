@@ -13,6 +13,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-clipboard-manager = "2"
 serde.workspace = true
 serde_json.workspace = true
 poe-log = { path = "../../crates/poe-log" }
@@ -20,6 +21,7 @@ pob = { path = "../../crates/pob" }
 passive-tree = { path = "../../crates/passive-tree" }
 plan-store = { path = "../../crates/plan-store" }
 build-guide = { path = "../../crates/build-guide" }
+market = { path = "../../crates/market" }
 
 [dev-dependencies]
 tempfile.workspace = true
