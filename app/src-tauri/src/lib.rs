@@ -82,6 +82,12 @@ pub fn run() {
             commands::client_txt_status,
             commands::node_stats,
             commands::overlay_state,
+            commands::list_catalog,
+            commands::list_characters,
+            commands::choose_build,
+            commands::refresh_build,
+            commands::get_guide,
+            commands::add_build_link,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

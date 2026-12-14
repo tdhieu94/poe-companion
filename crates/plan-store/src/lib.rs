@@ -37,6 +37,9 @@ impl PlanStore {
             );
             CREATE TABLE IF NOT EXISTS pob_cache (url TEXT PRIMARY KEY, code TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS character_builds (character TEXT PRIMARY KEY, entry_id TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS custom_builds (
+                id TEXT PRIMARY KEY, entry_json TEXT NOT NULL, added INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS characters (
                 name TEXT PRIMARY KEY, class TEXT NOT NULL, level INTEGER NOT NULL, seen INTEGER NOT NULL
             );",
@@ -149,6 +152,23 @@ impl PlanStore {
     pub fn characters(&self) -> rusqlite::Result<Vec<(String, String, u32)>> {
         let mut st = self.conn.prepare("SELECT name, class, level FROM characters ORDER BY seen DESC")?;
         let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
+    }
+
+    /// A build the user added by link (a serialized catalog entry).
+    pub fn add_custom_build(&self, id: &str, entry_json: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO custom_builds (id, entry_json, added)
+             VALUES (?1, ?2, (SELECT COALESCE(MAX(added), 0) + 1 FROM custom_builds))",
+            params![id, entry_json],
+        )?;
+        Ok(())
+    }
+
+    /// Custom builds' JSON, oldest first.
+    pub fn custom_builds(&self) -> rusqlite::Result<Vec<String>> {
+        let mut st = self.conn.prepare("SELECT entry_json FROM custom_builds ORDER BY added")?;
+        let rows = st.query_map([], |r| r.get(0))?;
         rows.collect()
     }
 
@@ -319,5 +339,13 @@ mod tests {
             s.characters().unwrap(),
             vec![("A".to_string(), "Witch".to_string(), 11), ("B".to_string(), "Marauder".to_string(), 5)]
         );
+    }
+
+    #[test]
+    fn custom_builds_roundtrip() {
+        let s = mem();
+        s.add_custom_build("link-1", "{\"a\":1}").unwrap();
+        s.add_custom_build("link-2", "{}").unwrap();
+        assert_eq!(s.custom_builds().unwrap(), vec!["{\"a\":1}".to_string(), "{}".to_string()]);
     }
 }
