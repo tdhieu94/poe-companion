@@ -34,6 +34,14 @@ impl PlanStore {
                 plan_id INTEGER NOT NULL REFERENCES plans(id),
                 idx INTEGER NOT NULL,
                 PRIMARY KEY (plan_id, idx)
+            );
+            CREATE TABLE IF NOT EXISTS pob_cache (url TEXT PRIMARY KEY, code TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS character_builds (character TEXT PRIMARY KEY, entry_id TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS custom_builds (
+                id TEXT PRIMARY KEY, entry_json TEXT NOT NULL, added INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS characters (
+                name TEXT PRIMARY KEY, class TEXT NOT NULL, level INTEGER NOT NULL, seen INTEGER NOT NULL
             );",
         )?;
         Ok(Self { conn })
@@ -104,6 +112,75 @@ impl PlanStore {
             }
         }
         Ok(None)
+    }
+
+    /// Like `save` for `character`, but keeps the active plan (and its ticked
+    /// steps) when it has the same title and the same steps.
+    pub fn save_if_changed(&self, title: &str, character: &str, plan: &Plan) -> rusqlite::Result<i64> {
+        if let Some(p) = self.active_for(character)? {
+            if p.title == title && p.plan.steps == plan.steps && p.plan.ascendancy_steps == plan.ascendancy_steps {
+                return Ok(p.id);
+            }
+        }
+        self.save(title, Some(character), plan)
+    }
+
+    pub fn cache_pob(&self, url: &str, code: &str) -> rusqlite::Result<()> {
+        self.conn.execute("INSERT OR REPLACE INTO pob_cache (url, code) VALUES (?1, ?2)", params![url, code])?;
+        Ok(())
+    }
+
+    pub fn cached_pob(&self, url: &str) -> rusqlite::Result<Option<String>> {
+        self.conn.query_row("SELECT code FROM pob_cache WHERE url = ?1", params![url], |r| r.get(0)).optional()
+    }
+
+    /// The build library entry `character` follows; replaces any earlier choice.
+    pub fn choose_build(&self, character: &str, entry_id: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO character_builds (character, entry_id) VALUES (?1, ?2)",
+            params![character, entry_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn chosen_build(&self, character: &str) -> rusqlite::Result<Option<String>> {
+        self.conn
+            .query_row("SELECT entry_id FROM character_builds WHERE character = ?1", params![character], |r| r.get(0))
+            .optional()
+    }
+
+    /// Records a character seen in the log (level-up), most recent last.
+    pub fn see_character(&self, name: &str, class: &str, level: u32) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO characters (name, class, level, seen)
+             VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(seen), 0) + 1 FROM characters))",
+            params![name, class, level],
+        )?;
+        Ok(())
+    }
+
+    /// (name, class, level), most recently seen first.
+    pub fn characters(&self) -> rusqlite::Result<Vec<(String, String, u32)>> {
+        let mut st = self.conn.prepare("SELECT name, class, level FROM characters ORDER BY seen DESC")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
+    }
+
+    /// A build the user added by link (a serialized catalog entry).
+    pub fn add_custom_build(&self, id: &str, entry_json: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO custom_builds (id, entry_json, added)
+             VALUES (?1, ?2, (SELECT COALESCE(MAX(added), 0) + 1 FROM custom_builds))",
+            params![id, entry_json],
+        )?;
+        Ok(())
+    }
+
+    /// Custom builds' JSON, oldest first.
+    pub fn custom_builds(&self) -> rusqlite::Result<Vec<String>> {
+        let mut st = self.conn.prepare("SELECT entry_json FROM custom_builds ORDER BY added")?;
+        let rows = st.query_map([], |r| r.get(0))?;
+        rows.collect()
     }
 
     fn find(&self, where_sql: &str, args: impl rusqlite::Params) -> rusqlite::Result<Option<StoredPlan>> {
@@ -237,5 +314,61 @@ mod tests {
         let s = mem();
         let id = s.save("A", None, &plan()).unwrap();
         assert!(s.set_done(id, 99, true).is_err());
+    }
+
+    #[test]
+    fn pob_cache_roundtrip() {
+        let s = mem();
+        assert_eq!(s.cached_pob("https://pobb.in/a").unwrap(), None);
+        s.cache_pob("https://pobb.in/a", "CODE1").unwrap();
+        s.cache_pob("https://pobb.in/a", "CODE2").unwrap();
+        assert_eq!(s.cached_pob("https://pobb.in/a").unwrap().as_deref(), Some("CODE2"));
+    }
+
+    #[test]
+    fn no_build_chosen_returns_none() {
+        let s = mem();
+        s.choose_build("Other", "rf-chieftain").unwrap();
+        assert_eq!(s.chosen_build("Hieu").unwrap(), None);
+    }
+
+    #[test]
+    fn choose_build_replaces_previous() {
+        let s = mem();
+        s.choose_build("Hieu", "rf-chieftain").unwrap();
+        s.choose_build("Hieu", "srs-necromancer").unwrap();
+        assert_eq!(s.chosen_build("Hieu").unwrap().as_deref(), Some("srs-necromancer"));
+    }
+
+    #[test]
+    fn characters_newest_first() {
+        let s = mem();
+        s.see_character("A", "Witch", 10).unwrap();
+        s.see_character("B", "Marauder", 5).unwrap();
+        s.see_character("A", "Witch", 11).unwrap();
+        assert_eq!(
+            s.characters().unwrap(),
+            vec![("A".to_string(), "Witch".to_string(), 11), ("B".to_string(), "Marauder".to_string(), 5)]
+        );
+    }
+
+    #[test]
+    fn custom_builds_roundtrip() {
+        let s = mem();
+        s.add_custom_build("link-1", "{\"a\":1}").unwrap();
+        s.add_custom_build("link-2", "{}").unwrap();
+        assert_eq!(s.custom_builds().unwrap(), vec!["{\"a\":1}".to_string(), "{}".to_string()]);
+    }
+
+    #[test]
+    fn save_if_changed_keeps_progress() {
+        let s = mem();
+        let id = s.save_if_changed("RF", "Hieu", &plan()).unwrap();
+        s.set_done(id, 0, true).unwrap();
+        assert_eq!(s.save_if_changed("RF", "Hieu", &plan()).unwrap(), id);
+        assert!(s.get(id).unwrap().unwrap().done[0]);
+        let mut other = plan();
+        other.steps.pop();
+        assert_ne!(s.save_if_changed("RF", "Hieu", &other).unwrap(), id);
     }
 }

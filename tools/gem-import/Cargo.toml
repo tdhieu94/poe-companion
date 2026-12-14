@@ -1,0 +1,10 @@
+[package]
+name = "gem-import"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+build-guide = { path = "../../crates/build-guide" }
+serde_json.workspace = true
+mlua = { version = "0.10", features = ["lua54", "vendored", "serialize"] }

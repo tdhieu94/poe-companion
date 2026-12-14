@@ -86,3 +86,140 @@ pub fn overlay_state(state: State<AppState>) -> Option<crate::watcher::LevelUpPa
     let store = state.store.lock().unwrap();
     crate::watcher::level_up_payload(&store, &character, level)
 }
+
+// ---- Build library ----
+
+use build_guide::{catalog, download_url, fetch_code, make_guide, make_guide_with_hint, stage_for_level, BuildGuide, CatalogEntry, Defense, Style};
+use plan_store::PlanStore;
+
+/// Bundled catalog plus builds the user added by link.
+pub fn all_entries(store: &PlanStore) -> Vec<CatalogEntry> {
+    let mut v = catalog().to_vec();
+    for j in store.custom_builds().unwrap_or_default() {
+        if let Ok(e) = serde_json::from_str::<CatalogEntry>(&j) {
+            v.push(e);
+        }
+    }
+    v
+}
+
+/// The guide for the build `character` follows, from the cached PoB code.
+pub fn guide_for(store: &PlanStore, character: &str) -> Option<BuildGuide> {
+    let id = store.chosen_build(character).ok()??;
+    let entry = all_entries(store).into_iter().find(|e| e.id == id)?;
+    let code = store.cached_pob(&entry.pob_url).ok()??;
+    let build = pob::decode_build_code(&code).ok()?;
+    Some(make_guide_with_hint(&entry.id, &build, &entry.stages, entry.defense, Some(&entry.main_skill)))
+}
+
+/// Downloads the PoB code (without holding the store lock) and caches it.
+/// Uses the cached copy unless `refresh`; on a failed download falls back to it.
+fn load_code(state: &AppState, url: &str, refresh: bool) -> R<String> {
+    let cached = state.store.lock().unwrap().cached_pob(url).map_err(err)?;
+    if let (Some(c), false) = (&cached, refresh) {
+        return Ok(c.clone());
+    }
+    match fetch_code(url) {
+        Ok(code) => {
+            state.store.lock().unwrap().cache_pob(url, &code).map_err(err)?;
+            Ok(code)
+        }
+        Err(e) if refresh => Err(err(e)),
+        Err(e) => cached.ok_or_else(|| err(e)),
+    }
+}
+
+#[tauri::command]
+pub fn list_catalog(state: State<AppState>) -> Vec<CatalogEntry> {
+    all_entries(&state.store.lock().unwrap())
+}
+
+#[tauri::command]
+pub fn list_characters(state: State<AppState>) -> R<Vec<(String, String, u32)>> {
+    state.store.lock().unwrap().characters().map_err(err)
+}
+
+fn apply_build(state: &AppState, character: &str, entry_id: &str, refresh: bool) -> R<BuildGuide> {
+    let entry = all_entries(&state.store.lock().unwrap())
+        .into_iter()
+        .find(|e| e.id == entry_id)
+        .ok_or("Không thấy build này trong thư viện")?;
+    let code = load_code(state, &entry.pob_url, refresh)?;
+    let build = pob::decode_build_code(&code).map_err(err)?;
+    let guide = make_guide_with_hint(&entry.id, &build, &entry.stages, entry.defense, Some(&entry.main_skill));
+    let store = state.store.lock().unwrap();
+    store.choose_build(character, &entry.id).map_err(err)?;
+    store.save_if_changed(&entry.name, character, &guide.plan).map_err(err)?;
+    Ok(guide)
+}
+
+// async: runs off the main thread, so a slow download never freezes the windows.
+#[tauri::command(async)]
+pub fn choose_build(state: State<AppState>, character: String, entry_id: String) -> R<BuildGuide> {
+    apply_build(&state, character.trim(), &entry_id, false)
+}
+
+/// Downloads the chosen build again, ignoring the cache.
+// async: runs off the main thread, so a slow download never freezes the windows.
+#[tauri::command(async)]
+pub fn refresh_build(state: State<AppState>, character: String) -> R<BuildGuide> {
+    let character = character.trim();
+    let id = state.store.lock().unwrap().chosen_build(character).map_err(err)?.ok_or("Nhân vật này chưa chọn build")?;
+    apply_build(&state, character, &id, true)
+}
+
+#[derive(Serialize)]
+pub struct GuideView {
+    pub guide: BuildGuide,
+    pub stage: usize,
+    pub level: u32,
+}
+
+#[tauri::command]
+pub fn get_guide(state: State<AppState>, character: String) -> R<Option<GuideView>> {
+    let character = character.trim();
+    let store = state.store.lock().unwrap();
+    let Some(guide) = guide_for(&store, character) else { return Ok(None) };
+    let level = store.characters().map_err(err)?.into_iter().find(|c| c.0 == character).map(|c| c.2).unwrap_or(1);
+    let stage = stage_for_level(&guide.stages.iter().map(|s| s.stage.clone()).collect::<Vec<_>>(), level);
+    Ok(Some(GuideView { guide, stage, level }))
+}
+
+/// Adds a build from a PoB link (pobb.in, pob.codes, poe.ninja, pastebin) to
+/// the user's own library.
+// async: runs off the main thread, so a slow download never freezes the windows.
+#[tauri::command(async)]
+pub fn add_build_link(state: State<AppState>, link: String) -> R<CatalogEntry> {
+    let link = link.trim().to_string();
+    download_url(&link).ok_or("Link này chưa được hỗ trợ")?;
+    let code = load_code(&state, &link, true)?;
+    let build = pob::decode_build_code(&code).map_err(err)?;
+    let guide = make_guide("", &build, &[], Defense::Life);
+    let main = guide.stages.last().and_then(|s| s.main_skill.clone()).unwrap_or_default();
+    let asc = build.ascendancy.clone().unwrap_or_default();
+    let id = format!("link-{}", link.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>());
+    let entry = CatalogEntry {
+        id: id.clone(),
+        name: format!("{main} {}", if asc.is_empty() { &build.class_name } else { &asc }).trim().to_string(),
+        class: build.class_name.clone(),
+        ascendancy: asc,
+        main_skill: main,
+        style: Style::Endgame,
+        description: "Build bạn tự thêm từ link.".into(),
+        author: String::new(),
+        guide_url: link.clone(),
+        pob_url: link,
+        patch: "3.30".into(),
+        defense: Defense::Life,
+        stages: vec![],
+    };
+    let json = serde_json::to_string(&entry).map_err(err)?;
+    state.store.lock().unwrap().add_custom_build(&id, &json).map_err(err)?;
+    Ok(entry)
+}
+
+/// The passive plan saved for `character` when they chose a build.
+#[tauri::command]
+pub fn plan_for(state: State<AppState>, character: String) -> R<Option<StoredPlan>> {
+    state.store.lock().unwrap().active_for(&character).map_err(err)
+}

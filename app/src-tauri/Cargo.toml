@@ -19,6 +19,7 @@ poe-log = { path = "../../crates/poe-log" }
 pob = { path = "../../crates/pob" }
 passive-tree = { path = "../../crates/passive-tree" }
 plan-store = { path = "../../crates/plan-store" }
+build-guide = { path = "../../crates/build-guide" }
 
 [dev-dependencies]
 tempfile.workspace = true

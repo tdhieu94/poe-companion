@@ -216,7 +216,7 @@ mod tests {
     }
 
     fn build(specs: Vec<TreeSpec>) -> PobBuild {
-        PobBuild { class_name: "Shadow".into(), ascendancy: Some("Trickster".into()), level: 90, specs }
+        PobBuild { class_name: "Shadow".into(), ascendancy: Some("Trickster".into()), level: 90, specs, ..Default::default() }
     }
 
     fn ids(steps: &[PlanStep]) -> Vec<u32> {

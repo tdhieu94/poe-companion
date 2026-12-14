@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/poe-log", "crates/pob", "crates/passive-tree", "crates/plan-store", "tools/tree-import", "app/src-tauri"]
+members = ["crates/poe-log", "crates/pob", "crates/passive-tree", "crates/plan-store", "crates/build-guide", "tools/tree-import", "tools/gem-import", "app/src-tauri"]
 
 [workspace.package]
 edition = "2021"

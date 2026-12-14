@@ -1,0 +1,12 @@
+[package]
+name = "build-guide"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+pob = { path = "../pob" }
+ureq = "2"
+passive-tree = { path = "../passive-tree" }

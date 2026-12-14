@@ -1,5 +1,6 @@
 //! Follows Client.txt and tells the overlay when the character levels up.
-use crate::commands::current_client_txt;
+use crate::commands::{current_client_txt, guide_for};
+use build_guide::{stage_for_level, BuildGuide};
 use crate::AppState;
 use passive_tree::PlanStep;
 use plan_store::{PlanStore, StoredPlan};
@@ -16,6 +17,10 @@ pub struct LevelUpPayload {
     pub plan_id: i64,
     pub steps: Vec<(usize, PlanStep)>,
     pub next_notable: Option<(String, usize)>,
+    /// Name of the build stage this level just entered, if any.
+    pub stage_changed: Option<String>,
+    /// Main skill gem and its group's other gems for the new stage.
+    pub gems: Vec<String>,
 }
 
 /// Polls Client.txt every 500 ms on its own thread. A changed path in the
@@ -39,12 +44,21 @@ pub fn spawn(app: AppHandle) {
                 }
             };
             for ev in events {
-                let LogEvent::LevelUp { character, level, .. } = ev;
+                let LogEvent::LevelUp { character, class, level } = ev;
                 *state.last_level.lock().unwrap() = Some((character.clone(), level));
                 let payload = {
                     let store = state.store.lock().unwrap();
-                    level_up_payload(&store, &character, level)
+                    if let Err(e) = store.see_character(&character, &class, level) {
+                        eprintln!("save character: {e}");
+                    }
+                    level_up_payload(&store, &character, level).map(|mut p| {
+                        let guide = guide_for(&store, &character);
+                        (p.stage_changed, p.gems) = stage_hint(guide.as_ref(), level);
+                        p
+                    })
                 };
+                // Lets the main window refresh its character list and stage.
+                let _ = app.emit_to("main", "character-seen", character.clone());
                 match payload {
                     Some(payload) => {
                         let _ = app.emit_to("overlay", "level-up", payload);
@@ -70,7 +84,31 @@ pub fn level_up_payload(store: &PlanStore, character: &str, level: u32) -> Optio
         plan_id: plan.id,
         steps: store.next_steps(plan.id, 3).ok()?,
         next_notable: store.points_to_next_notable(plan.id).ok().flatten(),
+        stage_changed: None,
+        gems: vec![],
     })
+}
+
+/// When `level` is the first level of a new stage of the chosen build: the
+/// stage's name and the gems of its main skill group.
+pub fn stage_hint(guide: Option<&BuildGuide>, level: u32) -> (Option<String>, Vec<String>) {
+    let Some(g) = guide else { return (None, vec![]) };
+    let stages: Vec<_> = g.stages.iter().map(|s| s.stage.clone()).collect();
+    if level <= 1 || stage_for_level(&stages, level) == stage_for_level(&stages, level - 1) {
+        return (None, vec![]);
+    }
+    let st = &g.stages[stage_for_level(&stages, level)];
+    let mut gems: Vec<String> = st
+        .gems
+        .iter()
+        .find(|grp| grp.gems.iter().any(|x| Some(&x.name) == st.main_skill.as_ref()))
+        .map(|grp| grp.gems.iter().filter(|x| x.enabled).map(|x| x.name.clone()).collect())
+        .unwrap_or_default();
+    if let Some(i) = gems.iter().position(|g| Some(g) == st.main_skill.as_ref()) {
+        let main = gems.remove(i);
+        gems.insert(0, main);
+    }
+    (Some(st.stage.title.clone()), gems)
 }
 
 /// The plan to show for `character`: one bound to that name, otherwise the
@@ -135,5 +173,57 @@ mod tests {
         let s = PlanStore::open(Path::new(":memory:")).unwrap();
         s.save("Mine", Some("Hieu"), &plan()).unwrap();
         assert!(select_plan(&s, "Alt").is_none());
+    }
+
+    use build_guide::{BuildGuide, GuideStage, Stage};
+
+    fn stage(title: &str, a: u32, b: u32, gems: &[&str]) -> GuideStage {
+        GuideStage {
+            stage: Stage { title: title.into(), from_level: a, to_level: b, spec_index: None, item_set_index: None, skill_set_index: None },
+            gems: vec![pob::SkillGroup {
+                slot: None,
+                label: None,
+                enabled: true,
+                gems: gems.iter().map(|g| pob::Gem { name: g.to_string(), level: 1, quality: 0, enabled: true }).collect(),
+                main_active: 1,
+            }],
+            main_skill: gems.first().map(|g| g.to_string()),
+            gear: vec![],
+            jewels: vec![],
+        }
+    }
+
+    fn guide() -> BuildGuide {
+        BuildGuide {
+            entry_id: "x".into(),
+            plan: plan(),
+            stages: vec![stage("Leveling", 1, 35, &["Frostbolt"]), stage("Đầu map", 36, 100, &["Cold Snap", "Hypothermia"])],
+        }
+    }
+
+    #[test]
+    fn stage_change_detected() {
+        let (name, gems) = stage_hint(Some(&guide()), 36);
+        assert_eq!(name.as_deref(), Some("Đầu map"));
+        assert_eq!(gems, vec!["Cold Snap".to_string(), "Hypothermia".to_string()]);
+    }
+
+    #[test]
+    fn no_stage_change_inside_stage() {
+        assert_eq!(stage_hint(Some(&guide()), 37), (None, vec![]));
+        assert_eq!(stage_hint(Some(&guide()), 2), (None, vec![]));
+    }
+
+    #[test]
+    fn no_build_no_gem_hint() {
+        assert_eq!(stage_hint(None, 36), (None, vec![]));
+    }
+
+    #[test]
+    fn hint_puts_main_skill_first() {
+        let mut g = guide();
+        g.stages[1] = stage("Đầu map", 36, 100, &["Hypothermia", "Cold Snap"]);
+        g.stages[1].main_skill = Some("Cold Snap".into());
+        assert_eq!(stage_hint(Some(&g), 36).1, vec!["Cold Snap".to_string(), "Hypothermia".to_string()]);
     }
 }

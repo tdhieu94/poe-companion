@@ -1,0 +1,16 @@
+name: Catalog links
+# Checks that every build in the bundled catalog still downloads a valid PoB code.
+on:
+  push:
+    paths: ["crates/build-guide/catalog/**", "crates/build-guide/tests/catalog_live.rs", ".github/workflows/catalog-links.yml"]
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p build-guide --test catalog_live -- --ignored --nocapture

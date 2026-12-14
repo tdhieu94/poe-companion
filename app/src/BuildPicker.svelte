@@ -1,0 +1,135 @@
+<script lang="ts">
+  import { addBuildLink, chooseBuild, listCatalog, STYLE_LABEL, type CatalogEntry, type Style } from "./lib/api";
+
+  let { character, onchosen }: { character: string; onchosen: () => void } = $props();
+
+  let entries = $state<CatalogEntry[]>([]);
+  let cls = $state("");
+  let asc = $state("");
+  let skill = $state("");
+  let style = $state<"" | Style>("");
+  let link = $state("");
+  let error = $state("");
+  let busy = $state("");
+
+  const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort();
+  let classes = $derived(uniq(entries.map((e) => e.class)));
+  let ascs = $derived(uniq(entries.filter((e) => !cls || e.class === cls).map((e) => e.ascendancy)));
+  let skills = $derived(uniq(entries.filter((e) => (!cls || e.class === cls) && (!asc || e.ascendancy === asc)).map((e) => e.main_skill)));
+  let shown = $derived(
+    entries.filter(
+      (e) => (!cls || e.class === cls) && (!asc || e.ascendancy === asc) && (!skill || e.main_skill === skill) && (!style || e.style === style),
+    ),
+  );
+
+  async function load() {
+    entries = await listCatalog();
+  }
+
+  async function choose(e: CatalogEntry) {
+    error = "";
+    busy = e.id;
+    try {
+      await chooseBuild(character, e.id);
+      onchosen();
+    } catch (x) {
+      error = String(x);
+    } finally {
+      busy = "";
+    }
+  }
+
+  async function add() {
+    error = "";
+    busy = "link";
+    try {
+      const e = await addBuildLink(link);
+      link = "";
+      await load();
+      cls = e.class;
+      asc = "";
+      skill = "";
+      style = "";
+    } catch (x) {
+      error = String(x);
+    } finally {
+      busy = "";
+    }
+  }
+
+  load();
+</script>
+
+<section>
+  <h2>Chọn hướng build cho {character}</h2>
+  <div class="filters">
+    <label>Class
+      <select bind:value={cls} onchange={() => { asc = ""; skill = ""; }}>
+        <option value="">Tất cả</option>
+        {#each classes as c}<option>{c}</option>{/each}
+      </select>
+    </label>
+    <label>Ascendancy
+      <select bind:value={asc} onchange={() => (skill = "")}>
+        <option value="">Tất cả</option>
+        {#each ascs as a}<option>{a}</option>{/each}
+      </select>
+    </label>
+    <label>Skill chính
+      <select bind:value={skill}>
+        <option value="">Tất cả</option>
+        {#each skills as s}<option>{s}</option>{/each}
+      </select>
+    </label>
+    <label>Kiểu chơi
+      <select bind:value={style}>
+        <option value="">Tất cả</option>
+        {#each Object.entries(STYLE_LABEL) as [k, v]}<option value={k}>{v}</option>{/each}
+      </select>
+    </label>
+  </div>
+
+  {#if error}<p class="bad">{error}</p>{/if}
+
+  <div class="cards">
+    {#each shown as e (e.id)}
+      <div class="card">
+        <div class="name">{e.name}</div>
+        <div class="meta">{e.class}{e.ascendancy ? ` · ${e.ascendancy}` : ""} · {STYLE_LABEL[e.style]} · {e.defense}</div>
+        <p>{e.description}</p>
+        <div class="actions">
+          <a href={e.guide_url} target="_blank" rel="noreferrer">Hướng dẫn gốc</a>
+          <button onclick={() => choose(e)} disabled={!!busy}>{busy === e.id ? "Đang tải build…" : "Chọn build này"}</button>
+        </div>
+      </div>
+    {:else}
+      <p>Không có build nào khớp bộ lọc.</p>
+    {/each}
+  </div>
+
+  <details>
+    <summary>Thêm build từ link (tuỳ chọn)</summary>
+    <p class="hint">Dán link PoB từ pobb.in, pob.codes, poe.ninja hoặc pastebin.</p>
+    <div class="row">
+      <input bind:value={link} placeholder="https://pobb.in/..." />
+      <button onclick={add} disabled={!!busy || !link.trim()}>{busy === "link" ? "Đang tải…" : "Thêm"}</button>
+    </div>
+  </details>
+</section>
+
+<style>
+  .filters { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  select { background: #222; color: inherit; border: 1px solid #444; padding: 4px; min-width: 150px; display: block; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .card { background: #1e1e26; border: 1px solid #333; border-radius: 6px; padding: 10px 12px; }
+  .name { font-weight: 600; font-size: 15px; }
+  .meta { color: #aaa; font-size: 12px; margin: 2px 0 6px; }
+  .card p { margin: 4px 0 8px; font-size: 13px; }
+  .actions { display: flex; justify-content: space-between; align-items: center; }
+  a { color: #93c5fd; }
+  .bad { color: #f87171; }
+  .hint { color: #999; font-size: 12px; }
+  .row { display: flex; gap: 8px; }
+  .row input { flex: 1; background: #222; color: inherit; border: 1px solid #444; padding: 6px; }
+  details { margin-top: 16px; }
+</style>
