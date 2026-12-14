@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { addBuildLink, chooseBuild, listCatalog, STYLE_LABEL, type CatalogEntry, type Style } from "./lib/api";
+  import { addBuildLink, chooseBuild, openNinjaBuilds, listCatalog, STYLE_LABEL, type CatalogEntry, type Style } from "./lib/api";
 
   let { character, onchosen }: { character: string; onchosen: () => void } = $props();
 
@@ -43,13 +43,9 @@
     error = "";
     busy = "link";
     try {
-      const e = await addBuildLink(link);
+      await addBuildLink(link, character);
       link = "";
-      await load();
-      cls = e.class;
-      asc = "";
-      skill = "";
-      style = "";
+      onchosen();
     } catch (x) {
       error = String(x);
     } finally {
@@ -107,14 +103,22 @@
     {/each}
   </div>
 
-  <details>
-    <summary>Thêm build từ link (tuỳ chọn)</summary>
-    <p class="hint">Dán link PoB từ pobb.in, pob.codes, poe.ninja hoặc pastebin.</p>
+  <div class="ninja">
+    <h3>Hoặc lấy build đang hot từ poe.ninja</h3>
+    <ol>
+      <li>
+        <button onclick={() => openNinjaBuilds(asc || cls || null)}>Mở poe.ninja Builds{asc || cls ? ` (${asc || cls})` : ""}</button>
+        — đã lọc sẵn theo Class/Ascendancy bạn chọn ở trên.
+      </li>
+      <li>Bấm vào một nhân vật, tìm nút <b>Path of Building</b> và sao chép link (hoặc mã) PoB.</li>
+      <li>Dán vào ô dưới và bấm <b>Dùng build này</b>: app tạo hướng dẫn theo cấp và chọn luôn cho {character}.</li>
+    </ol>
     <div class="row">
-      <input bind:value={link} placeholder="https://pobb.in/..." />
-      <button onclick={add} disabled={!!busy || !link.trim()}>{busy === "link" ? "Đang tải…" : "Thêm"}</button>
+      <input bind:value={link} placeholder="https://poe.ninja/poe1/pob/...  hoặc mã PoB" />
+      <button onclick={add} disabled={!!busy || !link.trim()}>{busy === "link" ? "Đang tải…" : "Dùng build này"}</button>
     </div>
-  </details>
+    <p class="hint">Cũng nhận link pobb.in, pob.codes, pastebin. App không đọc gì từ trang poe.ninja; chỉ tải đúng build bạn dán.</p>
+  </div>
 </section>
 
 <style>
@@ -131,5 +135,8 @@
   .hint { color: #999; font-size: 12px; }
   .row { display: flex; gap: 8px; }
   .row input { flex: 1; background: #222; color: inherit; border: 1px solid #444; padding: 6px; }
-  details { margin-top: 16px; }
+  .ninja { margin-top: 20px; background: #1a2230; border: 1px solid #2c3e5a; border-radius: 6px; padding: 10px 14px; }
+  .ninja h3 { margin: 0 0 6px; font-size: 15px; }
+  .ninja ol { margin: 4px 0 8px; padding-left: 20px; }
+  .ninja li { margin: 4px 0; }
 </style>
