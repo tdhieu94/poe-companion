@@ -206,6 +206,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "build-guide"
+version = "0.1.0"
+dependencies = [
+ "passive-tree",
+ "pob",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1035,6 +1046,15 @@ dependencies = [
  "libc",
  "system-deps 9.0.1",
  "x11",
+]
+
+[[package]]
+name = "gem-import"
+version = "0.1.0"
+dependencies = [
+ "build-guide",
+ "mlua",
+ "serde_json",
 ]
 
 [[package]]
