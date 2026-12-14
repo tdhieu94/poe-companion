@@ -7,8 +7,10 @@
   import BuildPicker from "./BuildPicker.svelte";
   import BuildView from "./BuildView.svelte";
   import SettingsPage from "./Settings.svelte";
+  import PricePage from "./PricePage.svelte";
+  import { watchPrices } from "./lib/priceHistory.svelte";
 
-  type Page = BuildPage | "build" | "settings";
+  type Page = BuildPage | "build" | "settings" | "price";
 
   let characters = $state<Character[]>([]);
   let current = $state("");
@@ -67,6 +69,7 @@
     if (!current || !had) await loadCharacters();
     tick++;
   });
+  watchPrices();
   listen<FilterStatus>("filter-updated", (e) => (filterNote = `cập nhật mốc ${e.payload.stage}`));
 
   const NAV: [Page, string, string][] = [
@@ -75,6 +78,7 @@
     ["gem", "●", "Gem & link"],
     ["gear", "⛨", "Trang bị & jewel"],
     ["filter", "✦", "Bộ lọc đồ"],
+    ["price", "¤", "Tra giá"],
     ["build", "⇄", "Đổi build"],
     ["settings", "⚙", "Cài đặt"],
   ];
@@ -105,7 +109,7 @@
       {#each NAV as [k, icon, label]}
         <button
           class:on={page === k}
-          disabled={!current && k !== "settings"}
+          disabled={!current && k !== "settings" && k !== "price"}
           onclick={() => go(k)}
           title={!hasBuild && k !== "build" && k !== "settings" ? "Chọn build trước" : ""}
         ><span>{icon}</span>{label}</button>
@@ -140,7 +144,9 @@
       </div>
     {/if}
 
-    {#if page === "settings"}
+    {#if page === "price"}
+      <PricePage />
+    {:else if page === "settings"}
       <SettingsPage {current} onchanged={(n) => { loadCharacters(n); refreshStatus(); tick++; }} onguide={() => (showGuide = true)} />
     {:else if !current}
       <div class="card">

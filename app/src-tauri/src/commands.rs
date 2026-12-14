@@ -368,3 +368,32 @@ pub fn save_overlay_position(app: tauri::AppHandle, state: State<AppState>) -> R
     (s.overlay_x, s.overlay_y) = (pos.x, pos.y);
     s.save(&state.settings_path).map_err(err)
 }
+
+/// Prices pasted item text (the same text the game copies with Ctrl+C).
+#[tauri::command(async)]
+pub fn price_check(state: State<AppState>, text: String) -> R<crate::price::PriceResult> {
+    crate::price::check(&state, &text)
+}
+
+/// Opens the official trade site search in the app's own "trade" window
+/// (sign in there once if the site asks; the window keeps its cookies).
+#[tauri::command]
+pub fn open_trade(app: tauri::AppHandle, url: String) -> R<()> {
+    use tauri::Manager;
+    if !url.starts_with("https://www.pathofexile.com/trade/") {
+        return Err("Chỉ mở được trang trade chính thức".into());
+    }
+    let url: tauri::Url = url.parse().map_err(err)?;
+    if let Some(w) = app.get_webview_window("trade") {
+        w.navigate(url).map_err(err)?;
+        let _ = w.unminimize();
+        let _ = w.show();
+        return w.set_focus().map_err(err);
+    }
+    tauri::WebviewWindowBuilder::new(&app, "trade", tauri::WebviewUrl::External(url))
+        .title("Path of Exile Trade")
+        .inner_size(1250.0, 900.0)
+        .build()
+        .map_err(err)?;
+    Ok(())
+}

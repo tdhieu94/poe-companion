@@ -19,11 +19,15 @@ pub struct Settings {
     pub base_filter: Option<String>,
     /// Rewrite poe-companion.filter whenever the build stage changes.
     pub filter_on: bool,
+    /// Price an item as soon as it is copied in game (Ctrl+C).
+    pub price_on_copy: bool,
+    /// League for prices; None = current challenge league.
+    pub league: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { client_txt: None, overlay_x: 20, overlay_y: 20, hotkey: "Ctrl+Shift+O".into(), account_name: String::new(), base_filter: None, filter_on: false }
+        Self { client_txt: None, overlay_x: 20, overlay_y: 20, hotkey: "Ctrl+Shift+O".into(), account_name: String::new(), base_filter: None, filter_on: false, price_on_copy: true, league: None }
     }
 }
 
@@ -105,7 +109,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("settings.json");
         assert_eq!(Settings::load(&p), Settings::default());
-        let s = Settings { client_txt: Some("C:/x".into()), overlay_x: 5, overlay_y: 6, hotkey: "F8".into(), account_name: "a#1".into(), base_filter: Some("x.filter".into()), filter_on: true };
+        let s = Settings { client_txt: Some("C:/x".into()), overlay_x: 5, overlay_y: 6, hotkey: "F8".into(), account_name: "a#1".into(), base_filter: Some("x.filter".into()), filter_on: true, price_on_copy: false, league: Some("Covens".into()) };
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p), s);
         std::fs::write(&p, "{ broken").unwrap();
