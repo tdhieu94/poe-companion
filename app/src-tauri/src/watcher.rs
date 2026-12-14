@@ -34,6 +34,7 @@ pub fn spawn(app: AppHandle) {
             let path = current_client_txt(&state);
             if current.as_ref().map(|(p, _)| p != &path).unwrap_or(true) {
                 current = Some((path.clone(), LogTailer::new(&path)));
+                remember_last_character(&app, &state, &path);
             }
             let Some((_, tailer)) = current.as_mut() else { continue };
             let events = match tailer.poll() {
@@ -74,6 +75,17 @@ pub fn spawn(app: AppHandle) {
             }
         }
     });
+}
+
+/// Picks up the character from the newest level-up already in the log, so the
+/// app knows who is playing without waiting for the next level-up.
+fn remember_last_character(app: &AppHandle, state: &AppState, path: &std::path::Path) {
+    let Some(LogEvent::LevelUp { character, class, level }) = poe_log::last_level_up(path) else { return };
+    *state.last_level.lock().unwrap() = Some((character.clone(), level));
+    if let Err(e) = state.store.lock().unwrap().see_character(&character, &class, level) {
+        eprintln!("save character: {e}");
+    }
+    let _ = app.emit_to("main", "character-seen", character);
 }
 
 pub fn level_up_payload(store: &PlanStore, character: &str, level: u32) -> Option<LevelUpPayload> {

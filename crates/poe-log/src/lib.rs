@@ -3,4 +3,4 @@ mod parse;
 mod tail;
 
 pub use parse::{parse_line, LogEvent};
-pub use tail::LogTailer;
+pub use tail::{last_level_up, LogTailer};

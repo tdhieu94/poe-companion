@@ -10,6 +10,20 @@ pub struct LogTailer {
     partial: Vec<u8>,
 }
 
+/// How much of the end of Client.txt to search (the file can be hundreds of MB).
+const LOOKBACK: u64 = 8 * 1024 * 1024;
+
+/// The newest level-up line in the last few MB of the log, so the app knows
+/// the current character as soon as it starts.
+pub fn last_level_up(path: &std::path::Path) -> Option<LogEvent> {
+    let mut file = File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    file.seek(SeekFrom::Start(len.saturating_sub(LOOKBACK))).ok()?;
+    let mut buf = Vec::new();
+    file.read_to_end(&mut buf).ok()?;
+    String::from_utf8_lossy(&buf).lines().rev().find_map(parse_line)
+}
+
 impl LogTailer {
     /// Starts at the END of an existing file (history is not replayed).
     /// A file created after `new` is read from its beginning.
@@ -140,5 +154,25 @@ mod tests {
         f.write_all(b"junk \xFF\xFE line\n").unwrap();
         append(&p, &level("9"));
         assert_eq!(t.poll().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn last_level_up_finds_newest() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("Client.txt");
+        append(&p, &format!("{PREFIX}Old (Witch) is now level 5\n"));
+        append(&p, &format!("{PREFIX}Hieu (Marauder) is now level 31\n"));
+        append(&p, &format!("{PREFIX}You have entered Lioneye's Watch.\n"));
+        let ev = last_level_up(&p).unwrap();
+        assert_eq!(ev, LogEvent::LevelUp { character: "Hieu".into(), class: "Marauder".into(), level: 31 });
+    }
+
+    #[test]
+    fn last_level_up_none_without_file_or_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("Client.txt");
+        assert!(last_level_up(&p).is_none());
+        append(&p, &format!("{PREFIX}You have entered town.\n"));
+        assert!(last_level_up(&p).is_none());
     }
 }
