@@ -11,9 +11,9 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "POE Companion", "url": "index.html", "width": 900, "height": 700 },
+      { "label": "main", "create": false, "title": "POE Companion", "url": "index.html", "width": 900, "height": 700 },
       {
-        "label": "overlay", "title": "POE Companion Overlay", "url": "overlay.html",
+        "label": "overlay", "create": false, "title": "POE Companion Overlay", "url": "overlay.html",
         "width": 380, "height": 560, "x": 20, "y": 20,
         "transparent": true, "decorations": false, "alwaysOnTop": true, "skipTaskbar": true,
         "visible": false, "shadow": false, "focus": false, "focusable": false, "resizable": false

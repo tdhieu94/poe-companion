@@ -56,3 +56,4 @@ export const refreshBuild = (character: string) => invoke<BuildGuide>("refresh_b
 export const getGuide = (character: string) => invoke<GuideView | null>("get_guide", { character });
 export const addBuildLink = (link: string) => invoke<CatalogEntry>("add_build_link", { link });
 export const planFor = (character: string) => invoke<StoredPlan | null>("plan_for", { character });
+export const addCharacter = (name: string, cls: string, level: number) => invoke<void>("add_character", { name, class: cls, level });

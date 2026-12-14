@@ -1,6 +1,6 @@
 <script lang="ts">
   import {
-    clientTxtStatus, getActivePlan, getGuide, getSettings, importBuild, listCharacters, setSettings, setStepDone, treeSvg,
+    addCharacter, clientTxtStatus, getActivePlan, getGuide, getSettings, importBuild, listCharacters, setSettings, setStepDone, treeSvg,
     type Character, type ClientTxtStatus, type Settings, type StoredPlan,
   } from "./lib/api";
   import { listen } from "@tauri-apps/api/event";
@@ -40,11 +40,18 @@
     svg = plan ? await treeSvg(plan.id) : "";
   }
 
+  let loadError = $state("");
+
   async function load() {
-    settings = await getSettings();
-    pathInput = settings.client_txt ?? "";
-    await refresh();
-    await loadCharacters();
+    try {
+      settings = await getSettings();
+      pathInput = settings.client_txt ?? "";
+      await refresh();
+      await loadCharacters();
+      loadError = "";
+    } catch (e) {
+      loadError = String(e);
+    }
   }
 
   async function savePath() {
@@ -74,6 +81,24 @@
     await refresh();
   }
 
+  const CLASSES = ["Marauder", "Duelist", "Ranger", "Shadow", "Witch", "Templar", "Scion"];
+  let newName = $state("");
+  let newClass = $state("Marauder");
+  let newLevel = $state(1);
+  let addError = $state("");
+
+  async function addManual() {
+    addError = "";
+    try {
+      await addCharacter(newName, newClass, Number(newLevel) || 1);
+      current = newName.trim();
+      newName = "";
+      await loadCharacters();
+    } catch (e) {
+      addError = String(e);
+    }
+  }
+
   let tick = $state(0);
   listen<string>("character-seen", async () => {
     const had = characters.length;
@@ -88,6 +113,8 @@
 <main>
   <h1>POE Companion</h1>
 
+  {#if loadError}<p class="bad">Lỗi khi tải: {loadError} <button onclick={load}>Thử lại</button></p>{/if}
+
   <section class="who">
     {#if characters.length}
       <label>Nhân vật
@@ -99,6 +126,18 @@
     {:else}
       <p>Vào game và lên 1 cấp để app nhận nhân vật. <button onclick={loadCharacters}>Kiểm tra lại</button></p>
     {/if}
+    <details class="manual" open={!characters.length}>
+      <summary>Tự nhập nhân vật</summary>
+      <div class="row">
+        <label>Tên nhân vật (đúng như trong game) <input bind:value={newName} /></label>
+        <label>Class
+          <select bind:value={newClass}>{#each CLASSES as c}<option>{c}</option>{/each}</select>
+        </label>
+        <label>Cấp <input type="number" min="1" max="100" bind:value={newLevel} /></label>
+      </div>
+      <button onclick={addManual} disabled={!newName.trim()}>Thêm nhân vật</button>
+      {#if addError}<p class="bad">{addError}</p>{/if}
+    </details>
     {#if status && !status.exists}<p class="bad">Chưa thấy file log của game. Kiểm tra đường dẫn trong mục "Nâng cao".</p>{/if}
   </section>
 
@@ -194,6 +233,9 @@
   .tree { flex: 0 0 320px; }
   .who { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
   .who select { background: #222; color: inherit; border: 1px solid #444; padding: 6px; display: block; min-width: 260px; }
+  .manual { flex-basis: 100%; }
+  .manual summary { cursor: pointer; color: #aaa; }
+  .manual select { background: #222; color: inherit; border: 1px solid #444; padding: 6px; display: block; }
   .adv { margin-top: 24px; border-top: 1px solid #333; padding-top: 8px; }
   .adv summary { cursor: pointer; color: #aaa; }
 </style>

@@ -1,4 +1,4 @@
-use crate::settings::{resolve_client_txt, Settings, DEFAULT_CLIENT_TXT};
+use crate::settings::{default_client_txt, resolve_client_txt, Settings};
 use crate::AppState;
 use passive_tree::{build_plan, render_svg, PassiveTree};
 use plan_store::StoredPlan;
@@ -61,7 +61,7 @@ pub struct ClientTxtStatus {
 }
 
 pub fn current_client_txt(state: &AppState) -> PathBuf {
-    let defaults: Vec<PathBuf> = DEFAULT_CLIENT_TXT.iter().map(PathBuf::from).collect();
+    let defaults = default_client_txt();
     resolve_client_txt(state.settings.lock().unwrap().client_txt.as_deref(), &defaults)
 }
 
@@ -222,4 +222,18 @@ pub fn add_build_link(state: State<AppState>, link: String) -> R<CatalogEntry> {
 #[tauri::command]
 pub fn plan_for(state: State<AppState>, character: String) -> R<Option<StoredPlan>> {
     state.store.lock().unwrap().active_for(&character).map_err(err)
+}
+
+/// Adds a character by hand (when the log has no level-up line for it yet)
+/// and makes it the one the overlay follows.
+#[tauri::command]
+pub fn add_character(state: State<AppState>, name: String, class: String, level: u32) -> R<()> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Nhập tên nhân vật".into());
+    }
+    let level = level.clamp(1, 100);
+    state.store.lock().unwrap().see_character(name, &class, level).map_err(err)?;
+    *state.last_level.lock().unwrap() = Some((name.to_string(), level));
+    Ok(())
 }
