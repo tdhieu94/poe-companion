@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/poe-log", "crates/pob", "crates/passive-tree", "tools/tree-import"]
+members = ["crates/poe-log", "crates/pob", "crates/passive-tree", "crates/plan-store", "tools/tree-import"]
 
 [workspace.package]
 edition = "2021"
@@ -16,3 +16,4 @@ tempfile = "3"
 flate2 = "1"
 base64 = "0.22"
 roxmltree = "0.20"
+rusqlite = { version = "0.32", features = ["bundled"] }
