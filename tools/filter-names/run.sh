@@ -11,5 +11,11 @@ for f in amulet axe belt body boots bow claw dagger fishing flask gloves graft h
 done
 # PoB splits some bases by defence type: "Two-Toned Boots (Armour/Evasion)".
 sed -n 's/^itemBases\["\(.*\)"\] = {.*/\1/p' "$tmp/bases.lua" | sed 's/ ([^)]*)$//' | sort -u > "$OUT/item-bases.txt"
-curl -sf "$SRC/Gems.lua" | python3 "$(dirname "$0")/gems.py" | sort -u > "$OUT/gem-bases.tsv"
-wc -l "$OUT/item-bases.txt" "$OUT/gem-bases.tsv"
+curl -sf "$SRC/Gems.lua" -o "$tmp/Gems.lua"
+python3 "$(dirname "$0")/gems.py" < "$tmp/Gems.lua" | sort -u > "$OUT/gem-bases.tsv"
+# Level each gem needs (gem level 1), for leveling stages of one-tree builds.
+for f in act_int act_dex act_str sup_int sup_dex sup_str other glove minion; do
+  curl -sf "$SRC/Skills/$f.lua" -o "$tmp/$f.lua"
+done
+python3 "$(dirname "$0")/gem_levels.py" "$tmp/Gems.lua" "$tmp"/{act,sup}_*.lua "$tmp"/{other,glove,minion}.lua | sort -u > "$OUT/gem-levels.tsv"
+wc -l "$OUT/item-bases.txt" "$OUT/gem-bases.tsv" "$OUT/gem-levels.tsv"

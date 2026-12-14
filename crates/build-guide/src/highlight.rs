@@ -170,6 +170,7 @@ mod tests {
                 GearSlot { slot: "Helmet".into(), item: item(Rarity::Rare, "Mind Cap", "Hubris Circlet") },
             ],
             jewels: vec![item(Rarity::Rare, "Gloom", "Cobalt Jewel")],
+            notes: vec![],
         }
     }
 

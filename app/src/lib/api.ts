@@ -42,7 +42,7 @@ export interface SkillGroup { slot: string | null; label: string | null; enabled
 export type Rarity = "Normal" | "Magic" | "Rare" | "Unique" | "Relic";
 export interface GuideItem { rarity: Rarity; name: string; base: string; core: string[]; support: string[]; implicits: string[] }
 export interface GearSlot { slot: string; item: GuideItem }
-export interface GuideStage { stage: Stage; gems: SkillGroup[]; main_skill: string | null; gear: GearSlot[]; jewels: GuideItem[] }
+export interface GuideStage { stage: Stage; gems: SkillGroup[]; main_skill: string | null; gear: GearSlot[]; jewels: GuideItem[]; notes?: string[] }
 export interface BuildGuide { entry_id: string; plan: Plan; stages: GuideStage[] }
 export interface GuideView { guide: BuildGuide; stage: number; level: number }
 export type Character = [name: string, cls: string, level: number];
