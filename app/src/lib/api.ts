@@ -12,6 +12,8 @@ export interface LevelUpPayload {
   plan_id: number;
   steps: [number, PlanStep][];
   next_notable: [string, number] | null;
+  stage_changed: string | null;
+  gems: string[];
 }
 
 export const importBuild = (code: string, title: string, character: string | null) =>
@@ -25,3 +27,32 @@ export const setSettings = (s: Settings) => invoke<void>("set_settings", { s });
 export const clientTxtStatus = () => invoke<ClientTxtStatus>("client_txt_status");
 export const nodeStats = (ids: number[]) => invoke<string[][]>("node_stats", { ids });
 export const overlayState = () => invoke<LevelUpPayload | null>("overlay_state");
+
+// ---- Build library ----
+export type Style = "LeagueStarter" | "Budget" | "Endgame";
+export type Defense = "Life" | "EnergyShield" | "Hybrid" | "Ward";
+export interface StageRule { name: string; title_match: string; from_level: number; to_level: number }
+export interface CatalogEntry {
+  id: string; name: string; class: string; ascendancy: string; main_skill: string; style: Style;
+  description: string; author: string; guide_url: string; pob_url: string; patch: string; defense: Defense; stages: StageRule[];
+}
+export interface Stage { title: string; from_level: number; to_level: number }
+export interface Gem { name: string; level: number; quality: number; enabled: boolean }
+export interface SkillGroup { slot: string | null; label: string | null; enabled: boolean; gems: Gem[]; main_active: number }
+export type Rarity = "Normal" | "Magic" | "Rare" | "Unique" | "Relic";
+export interface GuideItem { rarity: Rarity; name: string; base: string; core: string[]; support: string[]; implicits: string[] }
+export interface GearSlot { slot: string; item: GuideItem }
+export interface GuideStage { stage: Stage; gems: SkillGroup[]; main_skill: string | null; gear: GearSlot[]; jewels: GuideItem[] }
+export interface BuildGuide { entry_id: string; plan: Plan; stages: GuideStage[] }
+export interface GuideView { guide: BuildGuide; stage: number; level: number }
+export type Character = [name: string, cls: string, level: number];
+
+export const STYLE_LABEL: Record<Style, string> = { LeagueStarter: "Khởi đầu league", Budget: "Giá rẻ", Endgame: "Cuối game" };
+
+export const listCatalog = () => invoke<CatalogEntry[]>("list_catalog");
+export const listCharacters = () => invoke<Character[]>("list_characters");
+export const chooseBuild = (character: string, entryId: string) => invoke<BuildGuide>("choose_build", { character, entryId });
+export const refreshBuild = (character: string) => invoke<BuildGuide>("refresh_build", { character });
+export const getGuide = (character: string) => invoke<GuideView | null>("get_guide", { character });
+export const addBuildLink = (link: string) => invoke<CatalogEntry>("add_build_link", { link });
+export const planFor = (character: string) => invoke<StoredPlan | null>("plan_for", { character });

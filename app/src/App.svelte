@@ -1,8 +1,27 @@
 <script lang="ts">
   import {
-    clientTxtStatus, getActivePlan, getSettings, importBuild, setSettings, setStepDone, treeSvg,
-    type ClientTxtStatus, type Settings, type StoredPlan,
+    clientTxtStatus, getActivePlan, getGuide, getSettings, importBuild, listCharacters, setSettings, setStepDone, treeSvg,
+    type Character, type ClientTxtStatus, type Settings, type StoredPlan,
   } from "./lib/api";
+  import { listen } from "@tauri-apps/api/event";
+  import BuildPicker from "./BuildPicker.svelte";
+  import BuildDetail from "./BuildDetail.svelte";
+
+  let characters = $state<Character[]>([]);
+  let current = $state("");
+  let hasBuild = $state<boolean | null>(null);
+  let picking = $state(false);
+
+  async function loadCharacters() {
+    characters = await listCharacters();
+    if (!current || !characters.some((c) => c[0] === current)) current = characters[0]?.[0] ?? "";
+    await checkBuild();
+  }
+
+  async function checkBuild() {
+    picking = false;
+    hasBuild = current ? (await getGuide(current)) !== null : null;
+  }
 
   let status = $state<ClientTxtStatus | null>(null);
   let settings = $state<Settings | null>(null);
@@ -25,6 +44,7 @@
     settings = await getSettings();
     pathInput = settings.client_txt ?? "";
     await refresh();
+    await loadCharacters();
   }
 
   async function savePath() {
@@ -54,12 +74,45 @@
     await refresh();
   }
 
+  let tick = $state(0);
+  listen<string>("character-seen", async () => {
+    const had = characters.length;
+    characters = await listCharacters();
+    if (!current || !had) await loadCharacters();
+    tick++;
+  });
+
   load();
 </script>
 
 <main>
   <h1>POE Companion</h1>
 
+  <section class="who">
+    {#if characters.length}
+      <label>Nhân vật
+        <select bind:value={current} onchange={checkBuild}>
+          {#each characters as [name, cls, lvl]}<option value={name}>{name} ({cls}, lv {lvl})</option>{/each}
+        </select>
+      </label>
+      <button onclick={loadCharacters}>Làm mới</button>
+    {:else}
+      <p>Vào game và lên 1 cấp để app nhận nhân vật. <button onclick={loadCharacters}>Kiểm tra lại</button></p>
+    {/if}
+    {#if status && !status.exists}<p class="bad">Chưa thấy file log của game. Kiểm tra đường dẫn trong mục "Nâng cao".</p>{/if}
+  </section>
+
+  {#if current && hasBuild !== null}
+    {#if hasBuild && !picking}
+      <BuildDetail character={current} {tick} onchange={() => (picking = true)} />
+    {:else}
+      {#if hasBuild}<button onclick={() => (picking = false)}>← Quay lại build đang theo</button>{/if}
+      <BuildPicker character={current} onchosen={checkBuild} />
+    {/if}
+  {/if}
+
+  <details class="adv">
+  <summary>Nâng cao</summary>
   <section>
     <h2>File log của game</h2>
     <label>Đường dẫn Client.txt (để trống = tự tìm)
@@ -74,7 +127,7 @@
   </section>
 
   <section>
-    <h2>Tạo kế hoạch từ Path of Building</h2>
+    <h2>Tự dán mã Path of Building</h2>
     <label>Mã PoB (Export → Generate)
       <textarea bind:value={code} rows="4"></textarea>
     </label>
@@ -116,6 +169,7 @@
       {/if}
     </section>
   {/if}
+  </details>
 </main>
 
 <style>
@@ -138,4 +192,8 @@
   li.done { opacity: 0.45; }
   .cp { color: #888; font-size: 12px; margin-left: 6px; }
   .tree { flex: 0 0 320px; }
+  .who { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+  .who select { background: #222; color: inherit; border: 1px solid #444; padding: 6px; display: block; min-width: 260px; }
+  .adv { margin-top: 24px; border-top: 1px solid #333; padding-top: 8px; }
+  .adv summary { cursor: pointer; color: #aaa; }
 </style>

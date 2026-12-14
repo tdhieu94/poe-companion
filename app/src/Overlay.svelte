@@ -64,12 +64,17 @@
         </li>
       {/each}
     </ol>
+    {#if data.stage_changed}
+      <div class="stage">
+        Sang mốc <b>{data.stage_changed}</b>{#if data.gems.length}: đổi gem → <b>{data.gems[0]}</b>{#if data.gems.length > 1} + {data.gems.slice(1).join(", ")}{/if}{/if}
+      </div>
+    {/if}
     {#if data.next_notable}
       <div class="foot">Còn {data.next_notable[1]} điểm tới {data.next_notable[0]}</div>
     {/if}
     {#if interactive && svg}<div class="tree">{@html svg}</div>{/if}
   {:else}
-    <div class="title">Chưa có kế hoạch cho nhân vật này. Mở cửa sổ chính để dán mã PoB.</div>
+    <div class="title">Nhân vật này chưa chọn build. Mở cửa sổ chính để chọn hướng build.</div>
   {/if}
 </div>
 
@@ -84,4 +89,5 @@
   .foot { margin-top: 4px; color: #c9a64a; }
   button { background: #166534; color: #fff; border: 0; border-radius: 3px; margin-right: 4px; cursor: pointer; }
   .tree { margin-top: 6px; }
+  .stage { margin-top: 6px; padding: 4px 6px; background: rgba(22, 101, 52, 0.6); border-radius: 4px; }
 </style>

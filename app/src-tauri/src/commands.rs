@@ -212,3 +212,9 @@ pub fn add_build_link(state: State<AppState>, link: String) -> R<CatalogEntry> {
     state.store.lock().unwrap().add_custom_build(&id, &json).map_err(err)?;
     Ok(entry)
 }
+
+/// The passive plan saved for `character` when they chose a build.
+#[tauri::command]
+pub fn plan_for(state: State<AppState>, character: String) -> R<Option<StoredPlan>> {
+    state.store.lock().unwrap().active_for(&character).map_err(err)
+}

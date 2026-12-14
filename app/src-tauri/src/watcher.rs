@@ -57,6 +57,8 @@ pub fn spawn(app: AppHandle) {
                         p
                     })
                 };
+                // Lets the main window refresh its character list and stage.
+                let _ = app.emit_to("main", "character-seen", character.clone());
                 match payload {
                     Some(payload) => {
                         let _ = app.emit_to("overlay", "level-up", payload);
