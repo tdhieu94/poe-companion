@@ -61,6 +61,11 @@ impl PlanStore {
         self.find("active = 1 AND character IS NULL ORDER BY id DESC LIMIT 1", params![])
     }
 
+    /// The newest active plan, whoever it is bound to.
+    pub fn latest_active(&self) -> rusqlite::Result<Option<StoredPlan>> {
+        self.find("active = 1 ORDER BY id DESC LIMIT 1", params![])
+    }
+
     pub fn get(&self, plan_id: i64) -> rusqlite::Result<Option<StoredPlan>> {
         self.find("id = ?1", params![plan_id])
     }
@@ -216,6 +221,15 @@ mod tests {
         assert_eq!(s.points_to_next_notable(id).unwrap(), Some(("Heart".into(), 2)));
         s.set_done(id, 2, true).unwrap();
         assert_eq!(s.points_to_next_notable(id).unwrap(), None);
+    }
+
+    #[test]
+    fn latest_active_any_binding() {
+        let s = mem();
+        assert!(s.latest_active().unwrap().is_none());
+        s.save("Any", None, &plan()).unwrap();
+        s.save("Mine", Some("Hieu"), &plan()).unwrap();
+        assert_eq!(s.latest_active().unwrap().unwrap().title, "Mine");
     }
 
     #[test]

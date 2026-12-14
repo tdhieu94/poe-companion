@@ -1,0 +1,83 @@
+mod commands;
+mod settings;
+mod watcher;
+
+use plan_store::PlanStore;
+use settings::Settings;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::{Emitter, Manager};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+pub struct AppState {
+    pub store: Mutex<PlanStore>,
+    pub settings: Mutex<Settings>,
+    pub settings_path: PathBuf,
+    /// True while the overlay takes mouse clicks (toggled by the hotkey).
+    pub interactive: Mutex<bool>,
+}
+
+fn toggle_interactive(app: &tauri::AppHandle) {
+    let Some(overlay) = app.get_webview_window("overlay") else { return };
+    let state = app.state::<AppState>();
+    let mut on = state.interactive.lock().unwrap();
+    *on = !*on;
+    let _ = overlay.set_ignore_cursor_events(!*on);
+    if *on {
+        let _ = overlay.show();
+    } else {
+        let _ = overlay.hide();
+    }
+    let _ = app.emit_to("overlay", "overlay-interactive", *on);
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            let settings_path = dir.join("settings.json");
+            let settings = Settings::load(&settings_path);
+            let store = PlanStore::open(&dir.join("plans.sqlite"))?;
+
+            if let Some(overlay) = app.get_webview_window("overlay") {
+                overlay.set_ignore_cursor_events(true)?;
+                overlay.set_position(tauri::LogicalPosition::new(settings.overlay_x, settings.overlay_y))?;
+            }
+
+            // The hotkey only toggles our own window; nothing is sent to the game.
+            let hotkey = settings.hotkey.clone();
+            app.handle().plugin(
+                tauri_plugin_global_shortcut::Builder::new()
+                    .with_handler(|app, _shortcut, event| {
+                        if event.state() == ShortcutState::Pressed {
+                            toggle_interactive(app);
+                        }
+                    })
+                    .build(),
+            )?;
+            if let Err(e) = app.global_shortcut().register(hotkey.as_str()) {
+                eprintln!("cannot register hotkey {hotkey}: {e}");
+            }
+
+            app.manage(AppState {
+                store: Mutex::new(store),
+                settings: Mutex::new(settings),
+                settings_path,
+                interactive: Mutex::new(false),
+            });
+            watcher::spawn(app.handle().clone());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::import_build,
+            commands::get_active_plan,
+            commands::set_step_done,
+            commands::tree_svg,
+            commands::get_settings,
+            commands::set_settings,
+            commands::client_txt_status,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
