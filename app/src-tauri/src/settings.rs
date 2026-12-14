@@ -13,11 +13,13 @@ pub struct Settings {
     pub overlay_x: i32,
     pub overlay_y: i32,
     pub hotkey: String,
+    /// pathofexile.com account (Name#1234) for reading taken passives.
+    pub account_name: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { client_txt: None, overlay_x: 20, overlay_y: 20, hotkey: "Ctrl+Shift+O".into() }
+        Self { client_txt: None, overlay_x: 20, overlay_y: 20, hotkey: "Ctrl+Shift+O".into(), account_name: String::new() }
     }
 }
 
@@ -99,7 +101,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("settings.json");
         assert_eq!(Settings::load(&p), Settings::default());
-        let s = Settings { client_txt: Some("C:/x".into()), overlay_x: 5, overlay_y: 6, hotkey: "F8".into() };
+        let s = Settings { client_txt: Some("C:/x".into()), overlay_x: 5, overlay_y: 6, hotkey: "F8".into(), account_name: "a#1".into() };
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p), s);
         std::fs::write(&p, "{ broken").unwrap();

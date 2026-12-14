@@ -125,6 +125,21 @@ impl PlanStore {
         self.save(title, Some(character), plan)
     }
 
+    /// Makes the ticks match the passives taken in game: steps whose node is
+    /// in `taken` are done, the others are not. Returns (ticked, unticked).
+    pub fn sync_allocated(&self, plan_id: i64, taken: &std::collections::HashSet<u32>) -> rusqlite::Result<(usize, usize)> {
+        let p = self.get(plan_id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+        let (mut ticked, mut unticked) = (0, 0);
+        for (i, step) in p.plan.steps.iter().enumerate() {
+            let want = taken.contains(&step.node_id);
+            if want != p.done[i] {
+                self.set_done(plan_id, i, want)?;
+                if want { ticked += 1 } else { unticked += 1 }
+            }
+        }
+        Ok((ticked, unticked))
+    }
+
     pub fn cache_pob(&self, url: &str, code: &str) -> rusqlite::Result<()> {
         self.conn.execute("INSERT OR REPLACE INTO pob_cache (url, code) VALUES (?1, ?2)", params![url, code])?;
         Ok(())
@@ -370,5 +385,16 @@ mod tests {
         let mut other = plan();
         other.steps.pop();
         assert_ne!(s.save_if_changed("RF", "Hieu", &other).unwrap(), id);
+    }
+
+    #[test]
+    fn sync_allocated_ticks_taken_and_unticks_refunded() {
+        let s = mem();
+        let id = s.save("t", Some("Hieu"), &plan()).unwrap();
+        s.set_done(id, 4, true).unwrap(); // ticked by hand, not taken in game
+        let taken: std::collections::HashSet<u32> = [1, 3, 99].into();
+        assert_eq!(s.sync_allocated(id, &taken).unwrap(), (2, 1));
+        assert_eq!(s.get(id).unwrap().unwrap().done, vec![true, false, true, false, false]);
+        assert_eq!(s.sync_allocated(id, &taken).unwrap(), (0, 0));
     }
 }

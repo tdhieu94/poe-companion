@@ -76,6 +76,7 @@ pub fn run() {
                 overlay.set_position(tauri::LogicalPosition::new(ox, oy))?;
             }
             watcher::spawn(app.handle().clone());
+            watcher::spawn_passive_sync(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -96,6 +97,7 @@ pub fn run() {
             commands::add_build_link,
             commands::plan_for,
             commands::add_character,
+            commands::sync_passives,
             commands::open_ninja_builds,
         ])
         .run(tauri::generate_context!())

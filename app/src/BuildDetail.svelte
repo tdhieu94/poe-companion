@@ -1,12 +1,13 @@
 <script lang="ts">
   import {
-    getGuide, listCatalog, planFor, refreshBuild, setStepDone, treeSvg,
-    type CatalogEntry, type GuideItem, type GuideView, type StoredPlan,
+    getGuide, getSettings, listCatalog, planFor, refreshBuild, setSettings, setStepDone, syncPassives, treeSvg,
+    type CatalogEntry, type SyncResult, type GuideItem, type GuideView, type StoredPlan,
   } from "./lib/api";
 
   let { character, tick = 0, onchange }: { character: string; tick?: number; onchange: () => void } = $props();
 
   import NowPanel from "./NowPanel.svelte";
+  import { listen } from "@tauri-apps/api/event";
 
   type Tab = "now" | "passive" | "gem" | "gear" | "jewel";
   let view = $state<GuideView | null>(null);
@@ -49,6 +50,43 @@
     plan = await planFor(character);
     svg = plan ? await treeSvg(plan.id) : "";
   }
+
+  // ---- Passives taken in game, read from the public profile ----
+  let account = $state("");
+  let syncing = $state(false);
+  let syncMsg = $state("");
+
+  async function saveAccount(name: string) {
+    const s = await getSettings();
+    await setSettings({ ...s, account_name: name.trim() });
+    account = name.trim();
+    if (account) await sync();
+  }
+
+  async function sync() {
+    syncing = true;
+    syncMsg = "";
+    try {
+      const r = await syncPassives(character);
+      syncMsg = r.ticked + r.unticked ? `Đã cập nhật: +${r.ticked} điểm đã lấy${r.unticked ? `, bỏ ${r.unticked} điểm đã hoàn` : ""}.` : "Đã khớp với game.";
+      await reloadPlan();
+    } catch (e) {
+      syncMsg = String(e);
+    } finally {
+      syncing = false;
+    }
+  }
+
+  async function reloadPlan() {
+    plan = await planFor(character);
+    svg = plan ? await treeSvg(plan.id) : "";
+  }
+
+  getSettings().then((s) => (account = s.account_name ?? ""));
+  // The app also syncs on its own every 90 s while you play.
+  listen<SyncResult>("passives-synced", (e) => {
+    if (e.payload.character === character) reloadPlan();
+  });
 
   $effect(() => {
     character;
@@ -105,6 +143,11 @@
         {plan}
         level={view.level}
         ontick={(i) => toggle(i, true)}
+        {account}
+        {syncing}
+        {syncMsg}
+        onsync={sync}
+        onaccount={saveAccount}
       />
     {:else if tab === "passive"}
       {#if plan}

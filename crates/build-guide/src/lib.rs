@@ -1,4 +1,5 @@
 //! Build library: curated guides, their PoB data, and per-level suggestions.
+pub mod account;
 mod catalog;
 mod classify;
 mod fetch;

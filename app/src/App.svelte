@@ -55,8 +55,8 @@
   }
 
   async function savePath() {
-    if (!settings) return;
-    settings = { ...settings, client_txt: pathInput.trim() || null };
+    // Re-read first: the account name may have been saved elsewhere since.
+    settings = { ...(await getSettings()), client_txt: pathInput.trim() || null };
     await setSettings(settings);
     status = await clientTxtStatus();
   }
