@@ -15,11 +15,15 @@ pub struct Settings {
     pub hotkey: String,
     /// pathofexile.com account (Name#1234) for reading taken passives.
     pub account_name: String,
+    /// The player's own loot filter file our highlight rules go on top of.
+    pub base_filter: Option<String>,
+    /// Rewrite poe-companion.filter whenever the build stage changes.
+    pub filter_on: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { client_txt: None, overlay_x: 20, overlay_y: 20, hotkey: "Ctrl+Shift+O".into(), account_name: String::new() }
+        Self { client_txt: None, overlay_x: 20, overlay_y: 20, hotkey: "Ctrl+Shift+O".into(), account_name: String::new(), base_filter: None, filter_on: false }
     }
 }
 
@@ -101,7 +105,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("settings.json");
         assert_eq!(Settings::load(&p), Settings::default());
-        let s = Settings { client_txt: Some("C:/x".into()), overlay_x: 5, overlay_y: 6, hotkey: "F8".into(), account_name: "a#1".into() };
+        let s = Settings { client_txt: Some("C:/x".into()), overlay_x: 5, overlay_y: 6, hotkey: "F8".into(), account_name: "a#1".into(), base_filter: Some("x.filter".into()), filter_on: true };
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p), s);
         std::fs::write(&p, "{ broken").unwrap();

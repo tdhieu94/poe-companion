@@ -7,6 +7,7 @@
   let { character, tick = 0, onchange }: { character: string; tick?: number; onchange: () => void } = $props();
 
   import NowPanel from "./NowPanel.svelte";
+  import HighlightPanel from "./HighlightPanel.svelte";
   import { listen } from "@tauri-apps/api/event";
 
   type Tab = "now" | "passive" | "gem" | "gear" | "jewel";
@@ -149,6 +150,7 @@
         onsync={sync}
         onaccount={saveAccount}
       />
+      {#if selected === view.stage}<HighlightPanel {character} />{/if}
     {:else if tab === "passive"}
       {#if plan}
         {#if plan.plan.warnings.length}
@@ -186,6 +188,7 @@
       {:else}<p>Mốc này không có gem.</p>{/each}
     {:else if tab === "gear" && st}
       <p class="hint">Vàng = dòng core, xám = dòng hỗ trợ (gợi ý tự động).</p>
+      {#if selected === view.stage}<HighlightPanel {character} />{/if}
       <div class="grid">
         {#each st.gear as g}
           <div><div class="slot">{g.slot}</div>{@render item(g.item)}</div>
@@ -193,6 +196,7 @@
       </div>
     {:else if tab === "jewel" && st}
       <p class="hint">Vàng = dòng core, xám = dòng hỗ trợ (gợi ý tự động).</p>
+      {#if selected === view.stage}<HighlightPanel {character} />{/if}
       <div class="grid">
         {#each st.jewels as j}{@render item(j)}{:else}<p>Jewel chỉ có ở mốc cuối của build.</p>{/each}
       </div>

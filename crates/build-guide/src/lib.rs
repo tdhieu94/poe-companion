@@ -5,6 +5,7 @@ mod classify;
 mod fetch;
 mod gems;
 mod guide;
+pub mod highlight;
 mod stages;
 
 pub use classify::{classify, BuildProfile, Defense, ModRole};
