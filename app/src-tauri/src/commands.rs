@@ -191,10 +191,14 @@ pub fn get_guide(state: State<AppState>, character: String) -> R<Option<GuideVie
 // async: runs off the main thread, so a slow download never freezes the windows.
 #[tauri::command(async)]
 pub fn add_build_link(state: State<AppState>, link: String, character: Option<String>) -> R<CatalogEntry> {
-    let input = parse_build_input(&link).map_err(|_| "Không nhận ra link hoặc mã Path of Building này")?;
+    add_build(&state, &link, character.as_deref())
+}
+
+pub fn add_build(state: &AppState, link: &str, character: Option<&str>) -> R<CatalogEntry> {
+    let input = parse_build_input(link).map_err(|_| "Không nhận ra link hoặc mã Path of Building này")?;
     let (key, code) = match input {
         BuildInput::Link(url) => {
-            let code = load_code(&state, &url, true)?;
+            let code = load_code(state, &url, true)?;
             (url, code)
         }
         BuildInput::Code { key, code } => {
@@ -225,8 +229,8 @@ pub fn add_build_link(state: State<AppState>, link: String, character: Option<St
     };
     let json = serde_json::to_string(&entry).map_err(err)?;
     state.store.lock().unwrap().add_custom_build(&id, &json).map_err(err)?;
-    if let Some(c) = character.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
-        apply_build(&state, c, &id, false)?;
+    if let Some(c) = character.map(str::trim).filter(|c| !c.is_empty()) {
+        apply_build(state, c, &id, false)?;
     }
     Ok(entry)
 }
@@ -244,9 +248,12 @@ pub fn ninja_builds_url(class: Option<&str>) -> String {
 
 /// Opens poe.ninja's build list (filtered to `class`, a class or ascendancy
 /// name) in its own window: just a browser view, the app reads nothing from it.
-#[tauri::command]
-pub fn open_ninja_builds(app: tauri::AppHandle, class: Option<String>) -> R<()> {
+// async: building a window inside a sync command deadlocks on Windows
+// (the window waits for the main thread, which is running this command).
+#[tauri::command(async)]
+pub fn open_ninja_builds(app: tauri::AppHandle, state: State<AppState>, class: Option<String>, character: Option<String>) -> R<()> {
     use tauri::Manager;
+    *state.ninja_for.lock().unwrap() = character.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
     let url: tauri::Url = ninja_builds_url(class.as_deref()).parse().map_err(err)?;
     if let Some(w) = app.get_webview_window("ninja") {
         w.navigate(url).map_err(err)?;
@@ -255,6 +262,7 @@ pub fn open_ninja_builds(app: tauri::AppHandle, class: Option<String>) -> R<()> 
     }
     tauri::WebviewWindowBuilder::new(&app, "ninja", tauri::WebviewUrl::External(url))
         .title("poe.ninja Builds")
+        .initialization_script(crate::ninja::NINJA_JS)
         .inner_size(1200.0, 850.0)
         .build()
         .map_err(err)?;
@@ -385,7 +393,9 @@ pub fn rare_search(state: State<AppState>, text: String, filters: Vec<market::tr
 
 /// Opens the official trade site search in the app's own "trade" window
 /// (sign in there once if the site asks; the window keeps its cookies).
-#[tauri::command]
+// async: building a window inside a sync command deadlocks on Windows
+// (the window waits for the main thread, which is running this command).
+#[tauri::command(async)]
 pub fn open_trade(app: tauri::AppHandle, url: String) -> R<()> {
     use tauri::Manager;
     if !url.starts_with("https://www.pathofexile.com/trade/") {

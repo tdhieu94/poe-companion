@@ -259,6 +259,7 @@ mod tests {
             main_skill: gems.first().map(|g| g.to_string()),
             gear: vec![],
             jewels: vec![],
+            notes: vec![],
         }
     }
 

@@ -1,5 +1,6 @@
 mod commands;
 mod filter;
+mod ninja;
 mod price;
 mod settings;
 mod watcher;
@@ -23,6 +24,8 @@ pub struct AppState {
     pub prices: Mutex<Option<(std::time::Instant, std::sync::Arc<market::PriceDb>)>>,
     /// Official trade site client (rate limited) for pricing rares.
     pub trade: market::trade::TradeClient,
+    /// Character the poe.ninja window was opened for (its builds go to them).
+    pub ninja_for: Mutex<Option<String>>,
 }
 
 fn toggle_interactive(app: &tauri::AppHandle) {
@@ -79,6 +82,7 @@ pub fn run() {
                 last_level: Mutex::new(None),
                 prices: Mutex::new(None),
                 trade: Default::default(),
+                ninja_for: Mutex::new(None),
             });
             // Windows are created only now (tauri.conf.json has "create": false):
             // their pages call commands right away, which need AppState managed.

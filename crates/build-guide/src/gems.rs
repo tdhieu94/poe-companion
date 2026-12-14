@@ -31,6 +31,23 @@ impl GemDb {
         self.by_name.get(&key).or_else(|| self.by_name.get(key.strip_suffix(" support")?))
     }
 
+    /// Character level needed for the gem at gem level 1 (from PoB's skill
+    /// data, `data/gem-levels.tsv`); None when unknown.
+    pub fn level(&self, name: &str) -> Option<u32> {
+        static LEVELS: OnceLock<HashMap<String, u32>> = OnceLock::new();
+        let map = LEVELS.get_or_init(|| {
+            include_str!("../data/gem-levels.tsv")
+                .lines()
+                .filter_map(|l| {
+                    let (n, lv) = l.split_once('\t')?;
+                    Some((n.to_lowercase(), lv.trim().parse().ok()?))
+                })
+                .collect()
+        });
+        let key = name.trim().to_lowercase();
+        map.get(&key).or_else(|| map.get(key.strip_suffix(" support")?)).copied()
+    }
+
     /// Socket colour the gem needs: 'R' strength, 'G' dexterity, 'B'
     /// intelligence, 'W' (any) when unknown.
     pub fn colour(&self, name: &str) -> char {

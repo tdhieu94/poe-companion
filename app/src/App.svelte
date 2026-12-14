@@ -1,7 +1,7 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
   import {
-    clientTxtStatus, getGuide, getSettings, listCharacters,
+    addBuildLink, clientTxtStatus, getGuide, getSettings, listCharacters,
     type BuildPage, type Character, type ClientTxtStatus, type FilterStatus, type Settings,
   } from "./lib/api";
   import BuildPicker from "./BuildPicker.svelte";
@@ -70,6 +70,36 @@
     tick++;
   });
   watchPrices();
+
+  // A build picked with the gold button in the poe.ninja window.
+  listen<string>("build-chosen", async (e) => {
+    await loadCharacters(e.payload);
+    await checkBuild();
+    page = "now";
+    tick++;
+  });
+  // A PoB code copied anywhere else (a guide, pobb.in…): offer to use it.
+  let copiedBuild = $state("");
+  let copiedBusy = $state(false);
+  let copiedError = $state("");
+  listen<{ code: string }>("pob-copied", (e) => {
+    copiedBuild = e.payload.code;
+    copiedError = "";
+  });
+  async function useCopied() {
+    copiedBusy = true;
+    copiedError = "";
+    try {
+      await addBuildLink(copiedBuild, current);
+      copiedBuild = "";
+      await checkBuild();
+      page = "now";
+      tick++;
+    } catch (x) {
+      copiedError = String(x);
+    }
+    copiedBusy = false;
+  }
   listen<FilterStatus>("filter-updated", (e) => (filterNote = `cập nhật mốc ${e.payload.stage}`));
 
   const NAV: [Page, string, string][] = [
@@ -130,6 +160,14 @@
   </aside>
 
   <main>
+    {#if copiedBuild && current}
+      <div class="card copied">
+        <span>Bạn vừa chép một build Path of Building. Dùng build này cho <b>{current}</b>?</span>
+        <button class="primary" onclick={useCopied} disabled={copiedBusy}>{copiedBusy ? "Đang tạo hướng dẫn…" : "Dùng build này"}</button>
+        <button onclick={() => (copiedBuild = "")}>Bỏ qua</button>
+        {#if copiedError}<div class="bad">{copiedError}</div>{/if}
+      </div>
+    {/if}
     {#if loadError}<p class="bad">Lỗi khi tải: {loadError} <button onclick={load}>Thử lại</button></p>{/if}
 
     {#if showGuide}
@@ -163,6 +201,8 @@
 </div>
 
 <style>
+  .copied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-color: var(--gold-dim); margin-bottom: 14px; }
+  .copied span { flex: 1; }
   .app { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; background: linear-gradient(to right, var(--panel) 239px, var(--line) 239px, var(--line) 240px, transparent 240px); }
   aside {
     background: var(--panel); border-right: 1px solid var(--line); padding: 16px 12px;

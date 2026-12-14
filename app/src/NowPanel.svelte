@@ -49,6 +49,11 @@
   };
 </script>
 
+{#if st.notes?.length}
+  <div class="card tips">
+    {#each st.notes as n}<div>• {n}</div>{/each}
+  </div>
+{/if}
 <div class="grid">
   <div class="card">
     <h2>Passive lấy tiếp <em>{account ? "tự đánh dấu khi bạn lấy trong game" : "bấm vòng tròn khi đã lấy"}</em></h2>
@@ -104,6 +109,7 @@
 {/if}
 
 <style>
+  .tips { margin-bottom: 12px; border-color: var(--gold-dim); color: #e8dcc0; font-size: 13px; display: grid; gap: 4px; }
   .grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 14px; }
   .span2 { grid-column: 1 / -1; }
   .pas { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }
