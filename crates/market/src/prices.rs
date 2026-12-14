@@ -18,8 +18,6 @@ pub const STASH_TYPES: [&str; 9] = [
 #[serde(rename_all = "camelCase")]
 struct StashLine {
     name: String,
-    #[serde(default)]
-    base_type: Option<String>,
     chaos_value: f64,
     #[serde(default)]
     links: Option<u8>,

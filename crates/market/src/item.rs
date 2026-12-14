@@ -34,7 +34,7 @@ pub fn parse_item(text: &str) -> Option<Item> {
 
     let value = |key: &str| lines.iter().find_map(|l| l.strip_prefix(key)).map(str::trim);
     let number = |s: &str| s.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse::<u32>().ok();
-    let first_number = |s: &str| number(s.split(|c: char| c == ' ' || c == '/').next().unwrap_or(""));
+    let first_number = |s: &str| number(s.split([' ', '/']).next().unwrap_or(""));
     let links = value("Sockets: ")
         .map(|s| s.split_whitespace().map(|g| g.split('-').count()).max().unwrap_or(0) as u8)
         .unwrap_or(0);
@@ -47,7 +47,7 @@ pub fn parse_item(text: &str) -> Option<Item> {
         links,
         gem_level: value("Level: ").filter(|_| lines.iter().any(|l| l.starts_with("Rarity: Gem"))).and_then(first_number).map(|n| n as u8),
         quality: value("Quality: ").and_then(first_number).unwrap_or(0) as u8,
-        corrupted: lines.iter().any(|l| *l == "Corrupted"),
+        corrupted: lines.contains(&"Corrupted"),
         map_tier: value("Map Tier: ").and_then(first_number).map(|n| n as u8),
         stack: value("Stack Size: ").and_then(first_number),
         item_level: value("Item Level: ").and_then(first_number).map(|n| n as u8),
