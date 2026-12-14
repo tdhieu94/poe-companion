@@ -292,3 +292,36 @@ mod tests {
         assert_eq!(ninja_builds_url(Some(" ")), "https://poe.ninja/poe1/builds/covens");
     }
 }
+
+// ---- Passives taken in game (public profile) ----
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncResult {
+    pub character: String,
+    pub ticked: usize,
+    pub unticked: usize,
+}
+
+/// Reads the character's taken passives from its public profile and makes
+/// the plan's ticks match. No network call while the store is locked.
+pub fn sync_character(state: &AppState, character: &str) -> R<SyncResult> {
+    let account = state.settings.lock().unwrap().account_name.trim().to_string();
+    if account.is_empty() {
+        return Err("Chưa nhập tên tài khoản PoE.".into());
+    }
+    let plan_id = {
+        let store = state.store.lock().unwrap();
+        crate::watcher::select_plan(&store, character).map(|p| p.id).ok_or("Nhân vật này chưa chọn build.")?
+    };
+    let taken = build_guide::account::fetch_allocated(&account, character)
+        .map_err(|e| format!("Không đọc được cây passive ({e}). Hãy kiểm tra tên tài khoản và bỏ chọn \"Hide Characters\" trong Privacy Settings trên pathofexile.com."))?;
+    let (ticked, unticked) = state.store.lock().unwrap().sync_allocated(plan_id, &taken).map_err(err)?;
+    Ok(SyncResult { character: character.to_string(), ticked, unticked })
+}
+
+#[tauri::command(async)]
+pub fn sync_passives(app: tauri::AppHandle, state: State<AppState>, character: String) -> R<SyncResult> {
+    let r = sync_character(&state, &character)?;
+    let _ = tauri::Emitter::emit(&app, "passives-synced", r.clone());
+    Ok(r)
+}

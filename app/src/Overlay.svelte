@@ -41,6 +41,10 @@
   }
 
   listen<LevelUpPayload>("level-up", (e) => show(e.payload));
+  // Passives taken in game were read from the profile: refresh the list.
+  listen("passives-synced", () => {
+    if (data) reload();
+  });
   listen<string>("no-plan", () => {
     data = null;
     svg = "";

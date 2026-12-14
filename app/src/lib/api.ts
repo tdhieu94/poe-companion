@@ -4,7 +4,7 @@ export type NodeKind = "Small" | "Notable" | "Keystone" | "JewelSocket" | "Maste
 export interface PlanStep { node_id: number; name: string; kind: NodeKind; checkpoint: string }
 export interface Plan { class_name: string; steps: PlanStep[]; ascendancy_steps: PlanStep[]; warnings: string[] }
 export interface StoredPlan { id: number; character: string | null; title: string; plan: Plan; done: boolean[] }
-export interface Settings { client_txt: string | null; overlay_x: number; overlay_y: number; hotkey: string }
+export interface Settings { client_txt: string | null; overlay_x: number; overlay_y: number; hotkey: string; account_name: string }
 export interface ClientTxtStatus { path: string; exists: boolean }
 export interface LevelUpPayload {
   character: string;
@@ -59,3 +59,7 @@ export const addBuildLink = (link: string, character: string | null = null) =>
 export const openNinjaBuilds = (cls: string | null = null) => invoke<void>("open_ninja_builds", { class: cls });
 export const planFor = (character: string) => invoke<StoredPlan | null>("plan_for", { character });
 export const addCharacter = (name: string, cls: string, level: number) => invoke<void>("add_character", { name, class: cls, level });
+
+export interface SyncResult { character: string; ticked: number; unticked: number }
+/** Ticks the plan to match the passives taken in game (public profile on pathofexile.com). */
+export const syncPassives = (character: string) => invoke<SyncResult>("sync_passives", { character });

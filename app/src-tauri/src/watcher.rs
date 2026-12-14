@@ -77,6 +77,44 @@ pub fn spawn(app: AppHandle) {
     });
 }
 
+/// Every 90 s (and right away when the playing character changes), reads the
+/// passives taken in game from the public profile and ticks the plan to match.
+/// Only when an account name is set. Tells both windows when ticks changed.
+pub fn spawn_passive_sync(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut last: Option<(String, std::time::Instant)> = None;
+        loop {
+            std::thread::sleep(Duration::from_secs(5));
+            let state = app.state::<AppState>();
+            if state.settings.lock().unwrap().account_name.trim().is_empty() {
+                continue;
+            }
+            let Some((character, _)) = state.last_level.lock().unwrap().clone() else { continue };
+            if !sync_due(last.as_ref().map(|(c, t)| (c.as_str(), t.elapsed())), &character) {
+                continue;
+            }
+            last = Some((character.clone(), std::time::Instant::now()));
+            match crate::commands::sync_character(&state, &character) {
+                Ok(r) if r.ticked + r.unticked > 0 => {
+                    let _ = app.emit("passives-synced", r);
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("passive sync: {e}"),
+            }
+        }
+    });
+}
+
+pub const SYNC_EVERY: Duration = Duration::from_secs(90);
+
+/// True when no sync ran yet, the character changed, or the last one is old.
+pub fn sync_due(last: Option<(&str, Duration)>, character: &str) -> bool {
+    match last {
+        None => true,
+        Some((c, age)) => c != character || age >= SYNC_EVERY,
+    }
+}
+
 /// Picks up the character from the newest level-up already in the log, so the
 /// app knows who is playing without waiting for the next level-up.
 fn remember_last_character(app: &AppHandle, state: &AppState, path: &std::path::Path) {
@@ -145,6 +183,14 @@ mod tests {
             ascendancy_steps: vec![],
             warnings: vec![],
         }
+    }
+
+    #[test]
+    fn sync_due_on_start_new_character_or_after_interval() {
+        assert!(sync_due(None, "A"));
+        assert!(!sync_due(Some(("A", Duration::from_secs(10))), "A"));
+        assert!(sync_due(Some(("A", Duration::from_secs(10))), "B"));
+        assert!(sync_due(Some(("A", SYNC_EVERY)), "A"));
     }
 
     #[test]

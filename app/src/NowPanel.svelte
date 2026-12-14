@@ -1,14 +1,21 @@
 <script lang="ts">
   import type { GuideStage, StoredPlan } from "./lib/api";
 
-  let { st, prev, next, plan, level, ontick }: {
+  let { st, prev, next, plan, level, ontick, account, syncing, syncMsg, onsync, onaccount }: {
     st: GuideStage;
     prev: GuideStage | null;
     next: GuideStage | null;
     plan: StoredPlan | null;
     level: number;
     ontick: (i: number) => void;
+    account: string;
+    syncing: boolean;
+    syncMsg: string;
+    onsync: () => void;
+    onaccount: (name: string) => void;
   } = $props();
+
+  let accountInput = $state("");
 
   // Next passives not yet ticked.
   let todo = $derived(
@@ -46,10 +53,22 @@
         {/each}
       </ol>
       {#if toNotable}<p class="note">Còn {toNotable.n} điểm tới <b>{toNotable.name}</b>.</p>{/if}
-      <p class="hint">Lấy xong trong game thì tick ở đây (hoặc bấm ✓ trên overlay).</p>
     {:else}
       <p>Đã lấy hết passive của build.</p>
     {/if}
+    {#if account}
+      <p class="hint">
+        App tự đánh dấu điểm bạn đã lấy trong game (đọc hồ sơ công khai của <b>{account}</b>, khoảng 90 giây một lần).
+        <button onclick={onsync} disabled={syncing}>{syncing ? "Đang đồng bộ…" : "Đồng bộ ngay"}</button>
+      </p>
+    {:else}
+      <p class="hint">Muốn app tự đánh dấu điểm đã lấy? Nhập tên tài khoản PoE (vd. <code>Ten#1234</code>), và trên pathofexile.com → Privacy Settings bỏ chọn "Hide Characters".</p>
+      <p class="row">
+        <input bind:value={accountInput} placeholder="Ten#1234" />
+        <button onclick={() => onaccount(accountInput)} disabled={!accountInput.includes("#")}>Lưu</button>
+      </p>
+    {/if}
+    {#if syncMsg}<p class="note">{syncMsg}</p>{/if}
   </div>
 
   <div class="card">
