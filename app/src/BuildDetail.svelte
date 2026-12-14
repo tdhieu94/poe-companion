@@ -8,6 +8,7 @@
 
   import NowPanel from "./NowPanel.svelte";
   import HighlightPanel from "./HighlightPanel.svelte";
+  import GemLinks from "./GemLinks.svelte";
   import { listen } from "@tauri-apps/api/event";
 
   type Tab = "now" | "passive" | "gem" | "gear" | "jewel";
@@ -178,14 +179,8 @@
         <p>Chưa có thứ tự passive.</p>
       {/if}
     {:else if tab === "gem" && st}
-      {#each st.gems as g}
-        <div class="group" class:off={!g.enabled}>
-          <div class="slot">{g.label ?? g.slot ?? "Nhóm gem"}{g.enabled ? "" : " (tắt trong PoB)"}</div>
-          {#each g.gems as gem}
-            <span class="gem" class:main={gem.name === st.main_skill} class:off={!gem.enabled}>{gem.name} <small>{gem.level}/{gem.quality}</small></span>
-          {/each}
-        </div>
-      {:else}<p>Mốc này không có gem.</p>{/each}
+      <p class="hint">Mỗi khung là một món đồ: các lỗ màu nối liền nhau, gắn đúng các gem bên dưới vào. Đỏ = Sức mạnh, xanh lá = Nhanh nhẹn, xanh dương = Trí tuệ.</p>
+      <GemLinks groups={st.gems} main={st.main_skill} />
     {:else if tab === "gear" && st}
       <p class="hint">Vàng = dòng core, xám = dòng hỗ trợ (gợi ý tự động).</p>
       {#if selected === view.stage}<HighlightPanel {character} />{/if}

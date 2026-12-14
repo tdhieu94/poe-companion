@@ -30,11 +30,28 @@ impl GemDb {
         let key = name.trim().to_lowercase();
         self.by_name.get(&key).or_else(|| self.by_name.get(key.strip_suffix(" support")?))
     }
+
+    /// Socket colour the gem needs: 'R' strength, 'G' dexterity, 'B'
+    /// intelligence, 'W' (any) when unknown.
+    pub fn colour(&self, name: &str) -> char {
+        let Some(g) = self.get(name) else { return 'W' };
+        let has = |t: &str| g.tags.iter().any(|x| x == t);
+        if has("strength") { 'R' } else if has("dexterity") { 'G' } else if has("intelligence") { 'B' } else { 'W' }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn socket_colour_from_main_attribute() {
+        let db = GemDb::bundled();
+        assert_eq!(db.colour("Added Cold Damage"), 'G');
+        assert_eq!(db.colour("Added Fire Damage Support"), 'R');
+        assert_eq!(db.colour("Added Chaos Damage"), 'B');
+        assert_eq!(db.colour("Made Up"), 'W');
+    }
 
     #[test]
     fn bundled_has_cold_snap() {

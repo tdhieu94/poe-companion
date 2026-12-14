@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { GuideStage, StoredPlan } from "./lib/api";
+  import GemLinks from "./GemLinks.svelte";
 
   let { st, prev, next, plan, level, ontick, account, syncing, syncMsg, onsync, onaccount }: {
     st: GuideStage;
@@ -34,13 +35,11 @@
   });
 
   const enabledGems = (g: GuideStage["gems"][number]) => g.gems.filter((x) => x.enabled).map((x) => x.name);
-  let mainGroup = $derived(st.gems.find((g) => g.gems.some((x) => x.name === st.main_skill)) ?? null);
-  let mainGems = $derived(mainGroup ? enabledGems(mainGroup) : []);
   let prevNames = $derived(new Set(prev ? prev.gems.flatMap(enabledGems) : []));
   let newGems = $derived(prev ? [...new Set(st.gems.filter((g) => g.enabled).flatMap(enabledGems))].filter((n) => !prevNames.has(n)) : []);
-  let otherGroups = $derived(st.gems.filter((g) => g.enabled && g !== mainGroup && g.gems.length));
 </script>
 
+<p class="tip">Trong game bấm <b>Ctrl+Shift+O</b> để mở bảng Passive / Gem / Đồ ngay trên màn hình, bấm lại (hoặc ×) để ẩn. Game cần để chế độ <b>Windowed Fullscreen</b> thì bảng mới hiện được.</p>
 <div class="now">
   <div class="card">
     <h3>1. Passive lấy tiếp</h3>
@@ -73,19 +72,9 @@
 
   <div class="card">
     <h3>2. Gem cần gắn</h3>
-    {#if mainGems.length}
-      <p>Skill chính: <b>{mainGems[0] === st.main_skill ? mainGems[0] : st.main_skill}</b></p>
-      <p class="links">Nối chung một món đồ: {mainGems.join(" + ")}</p>
-    {:else}
-      <p>Mốc này không có gem.</p>
-    {/if}
+    <GemLinks groups={st.gems} main={st.main_skill} />
     {#if newGems.length}<p class="new">Mới ở mốc này: {newGems.join(", ")}</p>{/if}
-    {#if otherGroups.length}
-      <details>
-        <summary>Các nhóm gem khác ({otherGroups.length})</summary>
-        {#each otherGroups as g}<div class="links">{enabledGems(g).join(" + ")}</div>{/each}
-      </details>
-    {/if}
+
   </div>
 
   <div class="card wide">
@@ -117,6 +106,7 @@
 </div>
 
 <style>
+  .tip { background: #1f2a1f; border: 1px solid #2f5f2f; padding: 6px 10px; border-radius: 6px; }
   .now { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .card { background: #1e1e26; border: 1px solid #333; border-radius: 6px; padding: 10px 12px; }
   .card.wide { grid-column: 1 / -1; }
