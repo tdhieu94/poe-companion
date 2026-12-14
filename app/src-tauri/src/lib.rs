@@ -1,4 +1,5 @@
 mod commands;
+mod filter;
 mod settings;
 mod watcher;
 
@@ -98,6 +99,7 @@ pub fn run() {
             commands::plan_for,
             commands::add_character,
             commands::sync_passives,
+            commands::make_filter,
             commands::open_ninja_builds,
         ])
         .run(tauri::generate_context!())

@@ -325,3 +325,12 @@ pub fn sync_passives(app: tauri::AppHandle, state: State<AppState>, character: S
     let _ = tauri::Emitter::emit(&app, "passives-synced", r.clone());
     Ok(r)
 }
+
+// ---- Highlight suggested gear in game (loot filter + search strings) ----
+
+#[tauri::command]
+pub fn make_filter(app: tauri::AppHandle, state: State<AppState>, character: String) -> R<crate::filter::FilterStatus> {
+    use tauri::Manager;
+    let docs = app.path().document_dir().map_err(err)?;
+    crate::filter::write_filter(&state, &docs, character.trim())
+}

@@ -58,6 +58,17 @@ pub fn spawn(app: AppHandle) {
                         p
                     })
                 };
+                // New stage: refresh the loot filter if the player turned it on.
+                if payload.as_ref().is_some_and(|p| p.stage_changed.is_some()) && state.settings.lock().unwrap().filter_on {
+                    if let Ok(docs) = app.path().document_dir() {
+                        match crate::filter::write_filter(&state, &docs, &character) {
+                            Ok(f) => {
+                                let _ = app.emit("filter-updated", f);
+                            }
+                            Err(e) => eprintln!("filter: {e}"),
+                        }
+                    }
+                }
                 // Lets the main window refresh its character list and stage.
                 let _ = app.emit_to("main", "character-seen", character.clone());
                 match payload {
