@@ -88,6 +88,8 @@ pub fn make_guide_with_hint(
 }
 
 /// Tags of skills that support a build rather than deal its damage.
+/// Skills used to hold gear or buffs rather than to deal the build's damage.
+const UTILITY_SKILLS: [&str; 1] = ["animate guardian"];
 const UTILITY_TAGS: [&str; 10] = ["aura", "curse", "mark", "herald", "guard", "banner", "warcry", "movement", "travel", "blink"];
 
 /// Main skill group: the enabled group whose gem contains `hint`, else the
@@ -95,7 +97,10 @@ const UTILITY_TAGS: [&str; 10] = ["aura", "curse", "mark", "herald", "guard", "b
 /// is its `main_active`-th active gem; the profile uses that gem and the supports.
 fn main_profile<'a>(db: &GemDb, groups: &'a [SkillGroup], defense: Defense, hint: Option<&str>) -> (Option<String>, BuildProfile) {
     let is_support = |name: &str| db.get(name).map(|g| g.support).unwrap_or(false);
-    let is_utility = |name: &str| db.get(name).is_some_and(|g| g.tags.iter().any(|t| UTILITY_TAGS.contains(&t.as_str())));
+    let is_utility = |name: &str| {
+        UTILITY_SKILLS.contains(&name.to_lowercase().as_str())
+            || db.get(name).is_some_and(|g| g.tags.iter().any(|t| UTILITY_TAGS.contains(&t.as_str())))
+    };
     let live: Vec<&SkillGroup> = groups.iter().filter(|g| g.enabled && !g.gems.is_empty()).collect();
     let hint = hint.map(str::to_lowercase).filter(|h| !h.is_empty());
     let by_hint = hint.as_ref().and_then(|h| {

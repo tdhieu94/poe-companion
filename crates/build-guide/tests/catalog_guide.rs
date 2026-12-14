@@ -89,3 +89,13 @@ fn main_skill_ignores_utility_groups() {
     let g = make_guide("x", &b, &[], Defense::Life);
     assert_eq!(g.stages.last().unwrap().main_skill.as_deref(), Some("Cold Snap"));
 }
+
+#[test]
+fn animate_guardian_is_not_main_skill() {
+    let b = with_groups(vec![
+        group(&["Animate Guardian", "Minion Life", "Meat Shield"]),
+        group(&["Cold Snap", "Hypothermia"]),
+    ]);
+    let g = make_guide("x", &b, &[], Defense::Life);
+    assert_eq!(g.stages.last().unwrap().main_skill.as_deref(), Some("Cold Snap"));
+}
