@@ -1,0 +1,8 @@
+# poe-companion
+
+App desktop Windows (Rust + Tauri 2) hỗ trợ chơi Path of Exile 2: overlay gợi ý passive khi lên cấp, theo dõi vật phẩm tăng giá (poe.ninja), gợi ý nâng cấp build từ mã Path of Building 2.
+
+Chỉ đọc file log và dữ liệu công khai; không gửi phím/chuột, không đọc bộ nhớ game.
+
+- Thiết kế: [docs/superpowers/specs/2026-12-14-poe2-companion-design.md](docs/superpowers/specs/2026-12-14-poe2-companion-design.md)
+- Kế hoạch giai đoạn 1: [docs/superpowers/plans/2026-12-14-phase1-leveling-overlay.md](docs/superpowers/plans/2026-12-14-phase1-leveling-overlay.md)
