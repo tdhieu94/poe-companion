@@ -372,7 +372,15 @@ pub fn save_overlay_position(app: tauri::AppHandle, state: State<AppState>) -> R
 /// Prices pasted item text (the same text the game copies with Ctrl+C).
 #[tauri::command(async)]
 pub fn price_check(state: State<AppState>, text: String) -> R<crate::price::PriceResult> {
-    crate::price::check(&state, &text)
+    let r = crate::price::check(&state, &text)?;
+    Ok(crate::price::with_rare(&state, r))
+}
+
+/// Searches the trade site again for a rare with the filters the player
+/// turned on or off.
+#[tauri::command(async)]
+pub fn rare_search(state: State<AppState>, text: String, filters: Vec<market::trade::Filter>) -> R<crate::price::RareResult> {
+    crate::price::rare_search(&state, &text, Some(filters))
 }
 
 /// Opens the official trade site search in the app's own "trade" window

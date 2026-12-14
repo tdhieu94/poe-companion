@@ -21,6 +21,8 @@ pub struct AppState {
     pub last_level: Mutex<Option<(String, u32)>>,
     /// poe.ninja price lists and when they were downloaded.
     pub prices: Mutex<Option<(std::time::Instant, std::sync::Arc<market::PriceDb>)>>,
+    /// Official trade site client (rate limited) for pricing rares.
+    pub trade: market::trade::TradeClient,
 }
 
 fn toggle_interactive(app: &tauri::AppHandle) {
@@ -76,6 +78,7 @@ pub fn run() {
                 interactive: Mutex::new(false),
                 last_level: Mutex::new(None),
                 prices: Mutex::new(None),
+                trade: Default::default(),
             });
             // Windows are created only now (tauri.conf.json has "create": false):
             // their pages call commands right away, which need AppState managed.
@@ -116,6 +119,7 @@ pub fn run() {
             commands::close_overlay,
             commands::save_overlay_position,
             commands::price_check,
+            commands::rare_search,
             commands::open_trade,
             commands::open_ninja_builds,
         ])
