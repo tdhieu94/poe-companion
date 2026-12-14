@@ -40,14 +40,21 @@ pub fn spawn(app: AppHandle) {
             };
             for ev in events {
                 let LogEvent::LevelUp { character, level, .. } = ev;
+                *state.last_level.lock().unwrap() = Some((character.clone(), level));
                 let payload = {
                     let store = state.store.lock().unwrap();
                     level_up_payload(&store, &character, level)
                 };
-                if let Some(payload) = payload {
-                    let _ = app.emit_to("overlay", "level-up", payload);
-                    if let Some(w) = app.get_webview_window("overlay") {
-                        let _ = w.show();
+                match payload {
+                    Some(payload) => {
+                        let _ = app.emit_to("overlay", "level-up", payload);
+                        if let Some(w) = app.get_webview_window("overlay") {
+                            let _ = w.show();
+                        }
+                    }
+                    // Clears whatever the overlay showed for a previous character.
+                    None => {
+                        let _ = app.emit_to("overlay", "no-plan", character);
                     }
                 }
             }
@@ -113,6 +120,14 @@ mod tests {
         let p = level_up_payload(&s, "Hieu", 12).unwrap();
         assert_eq!((p.plan_id, p.level, p.steps.len()), (id, 12, 1));
         assert!(level_up_payload(&s, "Alt", 3).is_none());
+    }
+
+    #[test]
+    fn payload_follows_reimported_plan() {
+        let s = PlanStore::open(Path::new(":memory:")).unwrap();
+        s.save("Old", Some("Hieu"), &plan()).unwrap();
+        let new = s.save("New", Some("Hieu"), &plan()).unwrap();
+        assert_eq!(level_up_payload(&s, "Hieu", 5).unwrap().plan_id, new);
     }
 
     #[test]

@@ -32,8 +32,8 @@ pub enum PobError {
 
 pub fn decode_build_code(code: &str) -> Result<PobBuild, PobError> {
     let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
-    let lower = code.to_ascii_lowercase();
-    if lower.starts_with("http") || lower.starts_with("www.") || lower.contains(".com/") || lower.contains(".in/") {
+    // '.' and ':' never appear in base64, so any of them means a pasted link.
+    if code.contains('.') || code.contains("://") {
         return Err(PobError::IsLink);
     }
     let std_b64: String = code
@@ -158,6 +158,7 @@ mod tests {
         assert!(matches!(decode_build_code("https://pobb.in/abc"), Err(PobError::IsLink)));
         assert!(matches!(decode_build_code("pobb.in/abc"), Err(PobError::IsLink)));
         assert!(matches!(decode_build_code("www.pathofexile.com/x"), Err(PobError::IsLink)));
+        assert!(matches!(decode_build_code("poe.ninja/pob/abc"), Err(PobError::IsLink)));
     }
 
     #[test]

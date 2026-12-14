@@ -1,7 +1,7 @@
 <script lang="ts">
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { nodeStats, setStepDone, treeSvg, type LevelUpPayload } from "./lib/api";
+  import { nodeStats, overlayState, setStepDone, treeSvg, type LevelUpPayload } from "./lib/api";
 
   const HIDE_AFTER_MS = 10_000;
 
@@ -23,17 +23,31 @@
     scheduleHide();
   }
 
+  /// Re-reads the plan from the app, so the list refills after a ✓ and never
+  /// shows a stale or replaced plan.
+  async function reload() {
+    const p = await overlayState();
+    if (p) await show(p);
+    else {
+      data = null;
+      svg = "";
+    }
+  }
+
   async function markDone(index: number) {
     if (!data) return;
     await setStepDone(data.plan_id, index, true);
-    data = { ...data, steps: data.steps.filter(([i]) => i !== index) };
-    svg = await treeSvg(data.plan_id);
+    await reload();
   }
 
   listen<LevelUpPayload>("level-up", (e) => show(e.payload));
+  listen<string>("no-plan", () => {
+    data = null;
+    svg = "";
+  });
   listen<boolean>("overlay-interactive", async (e) => {
     interactive = e.payload;
-    if (interactive && data) svg = await treeSvg(data.plan_id);
+    if (interactive) await reload();
     scheduleHide();
   });
 </script>

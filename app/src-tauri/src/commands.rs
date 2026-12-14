@@ -77,3 +77,12 @@ pub fn node_stats(ids: Vec<u32>) -> Vec<Vec<String>> {
     let t = PassiveTree::bundled();
     ids.iter().map(|id| t.nodes.get(id).map(|n| n.stats.clone()).unwrap_or_default()).collect()
 }
+
+/// What the overlay should show right now for the last character seen in
+/// the log: fresh next steps of that character's current plan, or nothing.
+#[tauri::command]
+pub fn overlay_state(state: State<AppState>) -> Option<crate::watcher::LevelUpPayload> {
+    let (character, level) = state.last_level.lock().unwrap().clone()?;
+    let store = state.store.lock().unwrap();
+    crate::watcher::level_up_payload(&store, &character, level)
+}

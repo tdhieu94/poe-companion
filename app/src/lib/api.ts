@@ -24,3 +24,4 @@ export const getSettings = () => invoke<Settings>("get_settings");
 export const setSettings = (s: Settings) => invoke<void>("set_settings", { s });
 export const clientTxtStatus = () => invoke<ClientTxtStatus>("client_txt_status");
 export const nodeStats = (ids: number[]) => invoke<string[][]>("node_stats", { ids });
+export const overlayState = () => invoke<LevelUpPayload | null>("overlay_state");

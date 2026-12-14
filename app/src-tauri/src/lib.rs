@@ -15,6 +15,8 @@ pub struct AppState {
     pub settings_path: PathBuf,
     /// True while the overlay takes mouse clicks (toggled by the hotkey).
     pub interactive: Mutex<bool>,
+    /// Character and level from the newest level-up line seen this session.
+    pub last_level: Mutex<Option<(String, u32)>>,
 }
 
 fn toggle_interactive(app: &tauri::AppHandle) {
@@ -65,6 +67,7 @@ pub fn run() {
                 settings: Mutex::new(settings),
                 settings_path,
                 interactive: Mutex::new(false),
+                last_level: Mutex::new(None),
             });
             watcher::spawn(app.handle().clone());
             Ok(())
@@ -78,6 +81,7 @@ pub fn run() {
             commands::set_settings,
             commands::client_txt_status,
             commands::node_stats,
+            commands::overlay_state,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
