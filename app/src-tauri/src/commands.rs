@@ -334,3 +334,37 @@ pub fn make_filter(app: tauri::AppHandle, state: State<AppState>, character: Str
     let docs = app.path().document_dir().map_err(err)?;
     crate::filter::write_filter(&state, &docs, character.trim())
 }
+
+// ---- Overlay: build guidance while playing ----
+
+#[tauri::command]
+pub fn gem_colours(names: Vec<String>) -> Vec<String> {
+    let db = build_guide::GemDb::bundled();
+    names.iter().map(|n| db.colour(n).to_string()).collect()
+}
+
+/// The current stage of the build the last character seen in the log follows.
+#[tauri::command]
+pub fn overlay_guide(state: State<AppState>) -> Option<build_guide::GuideStage> {
+    let (character, level) = state.last_level.lock().unwrap().clone()?;
+    let store = state.store.lock().unwrap();
+    let guide = guide_for(&store, &character)?;
+    let stages: Vec<_> = guide.stages.iter().map(|s| s.stage.clone()).collect();
+    guide.stages.into_iter().nth(stage_for_level(&stages, level))
+}
+
+#[tauri::command]
+pub fn close_overlay(app: tauri::AppHandle) {
+    crate::set_interactive(&app, false);
+}
+
+/// Remembers where the player dragged the overlay.
+#[tauri::command]
+pub fn save_overlay_position(app: tauri::AppHandle, state: State<AppState>) -> R<()> {
+    use tauri::Manager;
+    let w = app.get_webview_window("overlay").ok_or("no overlay")?;
+    let pos = w.outer_position().map_err(err)?.to_logical::<i32>(w.scale_factor().map_err(err)?);
+    let mut s = state.settings.lock().unwrap();
+    (s.overlay_x, s.overlay_y) = (pos.x, pos.y);
+    s.save(&state.settings_path).map_err(err)
+}

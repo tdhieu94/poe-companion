@@ -21,17 +21,22 @@ pub struct AppState {
 }
 
 fn toggle_interactive(app: &tauri::AppHandle) {
+    let on = !*app.state::<AppState>().interactive.lock().unwrap();
+    set_interactive(app, on);
+}
+
+/// Interactive: the overlay is shown and takes mouse clicks. Otherwise it is
+/// hidden and clicks go through to the game.
+pub fn set_interactive(app: &tauri::AppHandle, on: bool) {
     let Some(overlay) = app.get_webview_window("overlay") else { return };
-    let state = app.state::<AppState>();
-    let mut on = state.interactive.lock().unwrap();
-    *on = !*on;
-    let _ = overlay.set_ignore_cursor_events(!*on);
-    if *on {
+    *app.state::<AppState>().interactive.lock().unwrap() = on;
+    let _ = overlay.set_ignore_cursor_events(!on);
+    if on {
         let _ = overlay.show();
     } else {
         let _ = overlay.hide();
     }
-    let _ = app.emit_to("overlay", "overlay-interactive", *on);
+    let _ = app.emit_to("overlay", "overlay-interactive", on);
 }
 
 pub fn run() {
@@ -100,6 +105,10 @@ pub fn run() {
             commands::add_character,
             commands::sync_passives,
             commands::make_filter,
+            commands::gem_colours,
+            commands::overlay_guide,
+            commands::close_overlay,
+            commands::save_overlay_position,
             commands::open_ninja_builds,
         ])
         .run(tauri::generate_context!())

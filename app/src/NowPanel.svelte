@@ -1,7 +1,8 @@
 <script lang="ts">
-  import type { GuideStage, StoredPlan } from "./lib/api";
+  import { nodeStats, type GuideStage, type StoredPlan } from "./lib/api";
+  import GemLinks from "./GemLinks.svelte";
 
-  let { st, prev, next, plan, level, ontick, account, syncing, syncMsg, onsync, onaccount }: {
+  let { st, prev, next, plan, level, ontick, account, syncing, syncMsg, onsync, onsettings }: {
     st: GuideStage;
     prev: GuideStage | null;
     next: GuideStage | null;
@@ -12,15 +13,20 @@
     syncing: boolean;
     syncMsg: string;
     onsync: () => void;
-    onaccount: (name: string) => void;
+    onsettings: () => void;
   } = $props();
 
-  let accountInput = $state("");
-
-  // Next passives not yet ticked.
+  // Next passives not yet taken.
   let todo = $derived(
-    plan ? plan.plan.steps.map((s, i) => [i, s] as const).filter(([i]) => !plan!.done[i]).slice(0, 3) : [],
+    plan ? plan.plan.steps.map((s, i) => [i, s] as const).filter(([i]) => !plan!.done[i]).slice(0, 4) : [],
   );
+  // First stat line of each upcoming node, e.g. "10% increased Lightning Damage".
+  let stats = $state<string[][]>([]);
+  $effect(() => {
+    const ids = todo.map(([, s]) => s.node_id);
+    nodeStats(ids).then((x) => (stats = x));
+  });
+
   let toNotable = $derived.by(() => {
     if (!plan) return null;
     let n = 0;
@@ -34,104 +40,88 @@
   });
 
   const enabledGems = (g: GuideStage["gems"][number]) => g.gems.filter((x) => x.enabled).map((x) => x.name);
-  let mainGroup = $derived(st.gems.find((g) => g.gems.some((x) => x.name === st.main_skill)) ?? null);
-  let mainGems = $derived(mainGroup ? enabledGems(mainGroup) : []);
   let prevNames = $derived(new Set(prev ? prev.gems.flatMap(enabledGems) : []));
   let newGems = $derived(prev ? [...new Set(st.gems.filter((g) => g.enabled).flatMap(enabledGems))].filter((n) => !prevNames.has(n)) : []);
-  let otherGroups = $derived(st.gems.filter((g) => g.enabled && g !== mainGroup && g.gems.length));
+
+  const SLOT_VI: Record<string, string> = {
+    "Body Armour": "Áo giáp", Helmet: "Mũ", Gloves: "Găng tay", Boots: "Giày", "Weapon 1": "Vũ khí",
+    "Weapon 2": "Tay trái", Amulet: "Dây chuyền", "Ring 1": "Nhẫn 1", "Ring 2": "Nhẫn 2", Belt: "Thắt lưng",
+  };
 </script>
 
-<div class="now">
+<div class="grid">
   <div class="card">
-    <h3>1. Passive lấy tiếp</h3>
-    {#if todo.length}
-      <ol>
-        {#each todo as [i, s]}
-          <li class={s.kind}>
-            <label><input type="checkbox" onchange={() => ontick(i)} /> {s.name}</label>
-          </li>
-        {/each}
-      </ol>
-      {#if toNotable}<p class="note">Còn {toNotable.n} điểm tới <b>{toNotable.name}</b>.</p>{/if}
+    <h2>Passive lấy tiếp <em>{account ? "tự đánh dấu khi bạn lấy trong game" : "bấm vòng tròn khi đã lấy"}</em></h2>
+    {#each todo as [i, s], k}
+      <div class="pas">
+        <button class="dot" class:n={s.kind === "Notable" || s.kind === "Keystone"} onclick={() => ontick(i)} title="Đánh dấu đã lấy"></button>
+        <div><b>{s.name}</b><small>{[s.kind === "Notable" || s.kind === "Keystone" ? s.kind : "", stats[k]?.[0] ?? ""].filter(Boolean).join(" · ")}</small></div>
+      </div>
     {:else}
       <p>Đã lấy hết passive của build.</p>
-    {/if}
-    {#if account}
-      <p class="hint">
-        App tự đánh dấu điểm bạn đã lấy trong game (đọc hồ sơ công khai của <b>{account}</b>, khoảng 90 giây một lần).
-        <button onclick={onsync} disabled={syncing}>{syncing ? "Đang đồng bộ…" : "Đồng bộ ngay"}</button>
-      </p>
-    {:else}
-      <p class="hint">Muốn app tự đánh dấu điểm đã lấy? Nhập tên tài khoản PoE (vd. <code>Ten#1234</code>), và trên pathofexile.com → Privacy Settings bỏ chọn "Hide Characters".</p>
-      <p class="row">
-        <input bind:value={accountInput} placeholder="Ten#1234" />
-        <button onclick={() => onaccount(accountInput)} disabled={!accountInput.includes("#")}>Lưu</button>
-      </p>
-    {/if}
-    {#if syncMsg}<p class="note">{syncMsg}</p>{/if}
+    {/each}
+    {#if toNotable}<div class="note">Còn {toNotable.n} điểm tới <b>{toNotable.name}</b></div>{/if}
+    <div class="sync">
+      {#if account}
+        <button onclick={onsync} disabled={syncing}>{syncing ? "Đang đồng bộ…" : "Đồng bộ với game"}</button>
+      {:else}
+        <span class="hint">Muốn app tự đánh dấu? Nhập tên tài khoản PoE trong </span><button class="linkbtn" onclick={onsettings}>Cài đặt</button>
+      {/if}
+      {#if syncMsg}<span class="hint">{syncMsg}</span>{/if}
+    </div>
   </div>
 
   <div class="card">
-    <h3>2. Gem cần gắn</h3>
-    {#if mainGems.length}
-      <p>Skill chính: <b>{mainGems[0] === st.main_skill ? mainGems[0] : st.main_skill}</b></p>
-      <p class="links">Nối chung một món đồ: {mainGems.join(" + ")}</p>
-    {:else}
-      <p>Mốc này không có gem.</p>
-    {/if}
-    {#if newGems.length}<p class="new">Mới ở mốc này: {newGems.join(", ")}</p>{/if}
-    {#if otherGroups.length}
-      <details>
-        <summary>Các nhóm gem khác ({otherGroups.length})</summary>
-        {#each otherGroups as g}<div class="links">{enabledGems(g).join(" + ")}</div>{/each}
-      </details>
-    {/if}
+    <h2>Gem cần gắn {#if newGems.length}<em>mới ở mốc này: {newGems.join(", ")}</em>{/if}</h2>
+    <GemLinks groups={st.gems} main={st.main_skill} />
   </div>
 
-  <div class="card wide">
-    <h3>3. Đồ nên tìm</h3>
+  <div class="card span2">
+    <h2>Đồ nên tìm <em>đồ đúng gợi ý sẽ nổi bật khi rơi nếu bật bộ lọc poe-companion</em></h2>
     {#if st.gear.length}
-      <table>
-        <tbody>
-          {#each st.gear as g}
-            <tr>
-              <td class="slot">{g.slot}</td>
-              <td>
-                {#if g.item.rarity === "Unique"}<span class="unique">{g.item.name}</span> (unique)
-                {:else}<span>{g.item.base || g.item.name}</span>{#if g.item.core.length}: {g.item.core.slice(0, 3).join(" · ")}{/if}
-                {/if}
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-      <p class="hint">Dòng sau dấu ":" là dòng quan trọng nhất (gợi ý tự động). Chi tiết ở tab Trang bị.</p>
+      <div class="gear">
+        {#each st.gear as g}
+          <div class="g">
+            <div class="k">{SLOT_VI[g.slot] ?? g.slot}</div>
+            {#if g.item.rarity === "Unique"}
+              <div class="n u">{g.item.name}</div>
+              <div class="m2">Unique · {g.item.base}</div>
+            {:else}
+              <div class="n">{g.item.base || g.item.name}</div>
+              {#each g.item.core.slice(0, 3) as m}<div class="m">{m}</div>{/each}
+            {/if}
+          </div>
+        {/each}
+      </div>
     {:else}
       <p>Guide không ghi đồ cho mốc này. Cứ dùng đồ có life + kháng.</p>
     {/if}
   </div>
-
-  {#if next}
-    <p class="next">Mốc tiếp theo: <b>{next.stage.title}</b> từ lv {next.stage.from_level} (còn {Math.max(0, next.stage.from_level - level)} cấp).</p>
-  {/if}
 </div>
 
+{#if next}
+  <p class="next">Mốc tiếp theo: <b>{next.stage.title}</b> từ lv {next.stage.from_level} (còn {Math.max(0, next.stage.from_level - level)} cấp).</p>
+{/if}
+
 <style>
-  .now { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .card { background: #1e1e26; border: 1px solid #333; border-radius: 6px; padding: 10px 12px; }
-  .card.wide { grid-column: 1 / -1; }
-  h3 { margin: 0 0 6px; font-size: 15px; color: #4ade80; }
-  ol { margin: 0; padding-left: 20px; }
-  li.Notable, li.Keystone { font-weight: 600; }
-  li.Keystone { color: #f0c36b; }
-  .note { color: #c9a64a; margin: 6px 0 0; }
-  .hint { color: #888; font-size: 12px; margin: 6px 0 0; }
-  .links { color: #cbd5e1; }
-  .new { color: #f0c36b; }
-  .next { grid-column: 1 / -1; color: #aaa; margin: 0; }
-  table { border-collapse: collapse; width: 100%; font-size: 13px; }
-  td { padding: 3px 6px; border-bottom: 1px solid #2a2a33; vertical-align: top; }
-  td.slot { color: #999; white-space: nowrap; width: 110px; }
-  .unique { color: #c9802e; font-weight: 600; }
-  p { margin: 4px 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 14px; }
+  .span2 { grid-column: 1 / -1; }
+  .pas { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .pas:last-of-type { border: 0; }
+  .pas b { display: block; }
+  .pas small { color: var(--dim); }
+  .dot { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid #666; background: none; flex: none; margin-top: 1px; }
+  .dot:hover { background: #2a3a2a; border-color: var(--green); }
+  .dot.n { border-color: var(--gold); background: #3a2f17; }
+  .note { margin-top: 8px; font-size: 13px; color: var(--gold); }
+  .sync { margin-top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .linkbtn { background: none; border: 0; color: #93c5fd; padding: 0; text-decoration: underline; font-size: 12px; }
+  .gear { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+  .g { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .k { font-size: 11px; color: var(--dim); text-transform: uppercase; }
+  .n { font-weight: 600; margin: 3px 0; }
+  .n.u { color: #d9822b; }
+  .m { font-size: 12px; color: #e8c56a; }
+  .m2 { font-size: 12px; color: var(--dim); }
+  .next { color: var(--dim); margin: 14px 0 0; }
 </style>

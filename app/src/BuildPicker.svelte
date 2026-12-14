@@ -57,7 +57,8 @@
 </script>
 
 <section>
-  <h2>Chọn hướng build cho {character}</h2>
+  <h1>Chọn hướng build cho {character}</h1>
+  <p class="hint">Lọc theo class, ascendancy, skill rồi bấm "Chọn build này". App sẽ hướng dẫn passive, gem, đồ theo từng cấp.</p>
   <div class="filters">
     <label>Class
       <select bind:value={cls} onchange={() => { asc = ""; skill = ""; }}>
@@ -95,7 +96,7 @@
         <p>{e.description}</p>
         <div class="actions">
           <a href={e.guide_url} target="_blank" rel="noreferrer">Hướng dẫn gốc</a>
-          <button onclick={() => choose(e)} disabled={!!busy}>{busy === e.id ? "Đang tải build…" : "Chọn build này"}</button>
+          <button class="primary" onclick={() => choose(e)} disabled={!!busy}>{busy === e.id ? "Đang tải build…" : "Chọn build này"}</button>
         </div>
       </div>
     {:else}
@@ -123,10 +124,12 @@
 
 <style>
   .filters { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-  select { background: #222; color: inherit; border: 1px solid #444; padding: 4px; min-width: 150px; display: block; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  select { min-width: 160px; display: block; margin-top: 4px; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-  .card { background: #1e1e26; border: 1px solid #333; border-radius: 6px; padding: 10px 12px; }
-  .name { font-weight: 600; font-size: 15px; }
+  .card { display: flex; flex-direction: column; }
+  .card .actions { margin-top: auto; }
+  .name { font-weight: 600; font-size: 16px; color: var(--gold); }
   .meta { color: #aaa; font-size: 12px; margin: 2px 0 6px; }
   .card p { margin: 4px 0 8px; font-size: 13px; }
   .actions { display: flex; justify-content: space-between; align-items: center; }
@@ -134,8 +137,8 @@
   .bad { color: #f87171; }
   .hint { color: #999; font-size: 12px; }
   .row { display: flex; gap: 8px; }
-  .row input { flex: 1; background: #222; color: inherit; border: 1px solid #444; padding: 6px; }
-  .ninja { margin-top: 20px; background: #1a2230; border: 1px solid #2c3e5a; border-radius: 6px; padding: 10px 14px; }
+
+  .ninja { margin-top: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
   .ninja h3 { margin: 0 0 6px; font-size: 15px; }
   .ninja ol { margin: 4px 0 8px; padding-left: 20px; }
   .ninja li { margin: 4px 0; }

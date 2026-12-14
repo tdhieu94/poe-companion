@@ -1,52 +1,48 @@
 <script lang="ts">
-  import {
-    addCharacter, clientTxtStatus, getActivePlan, getGuide, getSettings, importBuild, listCharacters, setSettings, setStepDone, treeSvg,
-    type Character, type ClientTxtStatus, type Settings, type StoredPlan,
-  } from "./lib/api";
   import { listen } from "@tauri-apps/api/event";
+  import {
+    clientTxtStatus, getGuide, getSettings, listCharacters,
+    type BuildPage, type Character, type ClientTxtStatus, type FilterStatus, type Settings,
+  } from "./lib/api";
   import BuildPicker from "./BuildPicker.svelte";
-  import BuildDetail from "./BuildDetail.svelte";
+  import BuildView from "./BuildView.svelte";
+  import SettingsPage from "./Settings.svelte";
+
+  type Page = BuildPage | "build" | "settings";
 
   let characters = $state<Character[]>([]);
   let current = $state("");
   let hasBuild = $state<boolean | null>(null);
-  let picking = $state(false);
+  let page = $state<Page>("now");
+  let status = $state<ClientTxtStatus | null>(null);
+  let settings = $state<Settings | null>(null);
+  let filterNote = $state("");
+  let loadError = $state("");
+  let tick = $state(0);
 
-  async function loadCharacters() {
+  let me = $derived(characters.find((c) => c[0] === current) ?? null);
+
+  async function loadCharacters(prefer?: string) {
     characters = await listCharacters();
+    if (prefer) current = prefer;
     if (!current || !characters.some((c) => c[0] === current)) current = characters[0]?.[0] ?? "";
     await checkBuild();
   }
 
   async function checkBuild() {
-    picking = false;
     hasBuild = current ? (await getGuide(current)) !== null : null;
+    if (hasBuild === false && page !== "settings") page = "build";
+    if (hasBuild && page === "build") page = "now";
   }
 
-  let status = $state<ClientTxtStatus | null>(null);
-  let settings = $state<Settings | null>(null);
-  let pathInput = $state("");
-  let code = $state("");
-  let title = $state("");
-  let character = $state("");
-  let plan = $state<StoredPlan | null>(null);
-  let svg = $state("");
-  let error = $state("");
-  let busy = $state(false);
-
-  async function refresh() {
+  async function refreshStatus() {
     status = await clientTxtStatus();
-    plan = await getActivePlan();
-    svg = plan ? await treeSvg(plan.id) : "";
+    settings = await getSettings();
   }
-
-  let loadError = $state("");
 
   async function load() {
     try {
-      settings = await getSettings();
-      pathInput = settings.client_txt ?? "";
-      await refresh();
+      await refreshStatus();
       await loadCharacters();
       loadError = "";
     } catch (e) {
@@ -54,49 +50,9 @@
     }
   }
 
-  async function savePath() {
-    // Re-read first: the account name may have been saved elsewhere since.
-    settings = { ...(await getSettings()), client_txt: pathInput.trim() || null };
-    await setSettings(settings);
-    status = await clientTxtStatus();
-  }
-
-  async function create() {
-    error = "";
-    busy = true;
-    try {
-      await importBuild(code, title, character.trim() || null);
-      code = "";
-      await refresh();
-    } catch (e) {
-      error = String(e);
-    } finally {
-      busy = false;
-    }
-  }
-
-  async function toggle(i: number, done: boolean) {
-    if (!plan) return;
-    await setStepDone(plan.id, i, done);
-    await refresh();
-  }
-
-  const CLASSES = ["Marauder", "Duelist", "Ranger", "Shadow", "Witch", "Templar", "Scion"];
-  let newName = $state("");
-  let newClass = $state("Marauder");
-  let newLevel = $state(1);
-  let addError = $state("");
-
-  async function addManual() {
-    addError = "";
-    try {
-      await addCharacter(newName, newClass, Number(newLevel) || 1);
-      current = newName.trim();
-      newName = "";
-      await loadCharacters();
-    } catch (e) {
-      addError = String(e);
-    }
+  function go(p: Page) {
+    page = p;
+    if (p === "settings") refreshStatus();
   }
 
   let showGuide = $state(localStorage.getItem("guideSeen") !== "1");
@@ -105,159 +61,125 @@
     showGuide = false;
   }
 
-  let tick = $state(0);
   listen<string>("character-seen", async () => {
     const had = characters.length;
     characters = await listCharacters();
     if (!current || !had) await loadCharacters();
     tick++;
   });
+  listen<FilterStatus>("filter-updated", (e) => (filterNote = `cập nhật mốc ${e.payload.stage}`));
+
+  const NAV: [Page, string, string][] = [
+    ["now", "★", "Bây giờ làm gì"],
+    ["passive", "◈", "Cây passive"],
+    ["gem", "●", "Gem & link"],
+    ["gear", "⛨", "Trang bị & jewel"],
+    ["filter", "✦", "Bộ lọc đồ"],
+    ["build", "⇄", "Đổi build"],
+    ["settings", "⚙", "Cài đặt"],
+  ];
 
   load();
 </script>
 
-<main>
-  <h1>POE Companion <button class="help" onclick={() => (showGuide = true)} title="Hướng dẫn">?</button></h1>
+<div class="app">
+  <aside>
+    <div class="logo">⚔ POE COMPANION</div>
 
-  {#if showGuide}
-    <div class="guide">
-      <b>Dùng app trong 3 bước</b>
-      <ol>
-        <li><b>Chọn nhân vật và build</b> ở cửa sổ này (app tự nhận nhân vật từ log game; không thấy thì tự nhập).</li>
-        <li><b>Xem tab "Bây giờ làm gì"</b>: passive lấy tiếp, gem cần gắn, đồ nên tìm cho đúng cấp hiện tại.</li>
-        <li><b>Vào game chơi bình thường</b> (Display Mode: Windowed Fullscreen). Mỗi lần lên cấp, overlay hiện passive tiếp theo; bấm <b>Ctrl+Shift+O</b> để mở/tắt overlay và bấm ✓ khi đã lấy.</li>
-      </ol>
-      <button onclick={hideGuide}>Đã hiểu</button>
-    </div>
-  {/if}
-
-  {#if loadError}<p class="bad">Lỗi khi tải: {loadError} <button onclick={load}>Thử lại</button></p>{/if}
-
-  <section class="who">
-    {#if characters.length}
-      <label>Nhân vật
-        <select bind:value={current} onchange={checkBuild}>
-          {#each characters as [name, cls, lvl]}<option value={name}>{name} ({cls}, lv {lvl})</option>{/each}
+    <div class="char">
+      {#if me}
+        <div class="name">{me[0]}</div>
+        <div class="cls">{me[1]}</div>
+        <div class="lv">{me[2]} <small>cấp</small></div>
+      {:else}
+        <div class="cls">Chưa thấy nhân vật. Vào game và lên 1 cấp, hoặc thêm tay trong Cài đặt.</div>
+      {/if}
+      {#if characters.length > 1}
+        <select bind:value={current} onchange={() => checkBuild()}>
+          {#each characters as [name, cls, lvl]}<option value={name}>{name} ({cls}, {lvl})</option>{/each}
         </select>
-      </label>
-      <button onclick={loadCharacters}>Làm mới</button>
-    {:else}
-      <p>Vào game và lên 1 cấp để app nhận nhân vật. <button onclick={loadCharacters}>Kiểm tra lại</button></p>
-    {/if}
-    <details class="manual" open={!characters.length}>
-      <summary>Tự nhập nhân vật</summary>
-      <div class="row">
-        <label>Tên nhân vật (đúng như trong game) <input bind:value={newName} /></label>
-        <label>Class
-          <select bind:value={newClass}>{#each CLASSES as c}<option>{c}</option>{/each}</select>
-        </label>
-        <label>Cấp <input type="number" min="1" max="100" bind:value={newLevel} /></label>
-      </div>
-      <button onclick={addManual} disabled={!newName.trim()}>Thêm nhân vật</button>
-      {#if addError}<p class="bad">{addError}</p>{/if}
-    </details>
-    {#if status && !status.exists}<p class="bad">Chưa thấy file log của game. Kiểm tra đường dẫn trong mục "Nâng cao".</p>{/if}
-  </section>
-
-  {#if current && hasBuild !== null}
-    {#if hasBuild && !picking}
-      <BuildDetail character={current} {tick} onchange={() => (picking = true)} />
-    {:else}
-      {#if hasBuild}<button onclick={() => (picking = false)}>← Quay lại build đang theo</button>{/if}
-      <BuildPicker character={current} onchosen={checkBuild} />
-    {/if}
-  {/if}
-
-  <details class="adv">
-  <summary>Nâng cao</summary>
-  <section>
-    <h2>File log của game</h2>
-    <label>Đường dẫn Client.txt (để trống = tự tìm)
-      <input bind:value={pathInput} placeholder={status?.path ?? ""} />
-    </label>
-    <button onclick={savePath}>Lưu</button>
-    {#if status}
-      <p class={status.exists ? "ok" : "bad"}>
-        {status.exists ? "Đã tìm thấy" : "Không thấy file"}: <code>{status.path}</code>
-      </p>
-    {/if}
-  </section>
-
-  <section>
-    <h2>Tự dán mã Path of Building</h2>
-    <label>Mã PoB (Export → Generate)
-      <textarea bind:value={code} rows="4"></textarea>
-    </label>
-    <div class="row">
-      <label>Tên kế hoạch <input bind:value={title} placeholder="vd. Trickster leveling" /></label>
-      <label>Tên nhân vật (để trống = mọi nhân vật) <input bind:value={character} /></label>
+      {/if}
     </div>
-    <button onclick={create} disabled={busy || !code.trim()}>Tạo kế hoạch</button>
-    {#if error}<p class="bad">{error}</p>{/if}
-  </section>
 
-  {#if plan}
-    <section>
-      <h2>{plan.title} <small>({plan.plan.class_name}{plan.character ? `, nhân vật ${plan.character}` : ""})</small></h2>
-      {#if plan.plan.warnings.length}
-        <div class="warn">
-          {#each plan.plan.warnings as w}<div>{w}</div>{/each}
-        </div>
+    <nav>
+      {#each NAV as [k, icon, label]}
+        <button
+          class:on={page === k}
+          disabled={!current && k !== "settings"}
+          onclick={() => go(k)}
+          title={!hasBuild && k !== "build" && k !== "settings" ? "Chọn build trước" : ""}
+        ><span>{icon}</span>{label}</button>
+      {/each}
+    </nav>
+
+    <div class="status">
+      {#if status}
+        <div class={status.exists ? "ok" : "bad"}>● {status.exists ? "Đang đọc log game" : "Chưa thấy log game"}</div>
       {/if}
-      <div class="cols">
+      {#if settings}
+        <div class={settings.account_name ? "ok" : "off"}>● {settings.account_name ? `Tự đánh dấu passive (${settings.account_name})` : "Chưa bật tự đánh dấu passive"}</div>
+        <div class={settings.filter_on ? "ok" : "off"}>● Bộ lọc đồ: {settings.filter_on ? filterNote || "đang bật" : "chưa bật"}</div>
+      {/if}
+      <div>Overlay trong game: <kbd>Ctrl+Shift+O</kbd></div>
+      <button class="help" onclick={() => (showGuide = true)}>? Hướng dẫn</button>
+    </div>
+  </aside>
+
+  <main>
+    {#if loadError}<p class="bad">Lỗi khi tải: {loadError} <button onclick={load}>Thử lại</button></p>{/if}
+
+    {#if showGuide}
+      <div class="card welcome">
+        <h2>Dùng app trong 3 bước</h2>
         <ol>
-          {#each plan.plan.steps as s, i}
-            <li class={s.kind} class:done={plan.done[i]}>
-              <label>
-                <input type="checkbox" checked={plan.done[i]} onchange={(e) => toggle(i, e.currentTarget.checked)} />
-                {s.name}
-              </label>
-              <span class="cp">{s.checkpoint}</span>
-            </li>
-          {/each}
+          <li><b>Chọn build</b> cho nhân vật (app tự nhận nhân vật từ log game).</li>
+          <li>Xem <b>Bây giờ làm gì</b>: passive lấy tiếp, gem gắn vào món nào, đồ nên tìm.</li>
+          <li><b>Vào game</b> (Display Mode: Windowed Fullscreen). Bấm <kbd>Ctrl+Shift+O</kbd> để mở bảng hướng dẫn ngay trên màn hình; bật <b>Bộ lọc đồ</b> để đồ gợi ý nổi bật khi rơi.</li>
         </ol>
-        <div class="tree">{@html svg}</div>
+        <button class="primary" onclick={hideGuide}>Đã hiểu</button>
       </div>
-      {#if plan.plan.ascendancy_steps.length}
-        <h3>Ascendancy</h3>
-        <ol>
-          {#each plan.plan.ascendancy_steps as s}<li class={s.kind}>{s.name} <span class="cp">{s.checkpoint}</span></li>{/each}
-        </ol>
-      {/if}
-    </section>
-  {/if}
-  </details>
-</main>
+    {/if}
+
+    {#if page === "settings"}
+      <SettingsPage {current} onchanged={(n) => { loadCharacters(n); refreshStatus(); tick++; }} onguide={() => (showGuide = true)} />
+    {:else if !current}
+      <div class="card">
+        <h2>Chưa có nhân vật</h2>
+        <p>Vào game và lên 1 cấp để app tự nhận nhân vật, hoặc thêm tay trong <button class="linkbtn" onclick={() => go("settings")}>Cài đặt</button>.</p>
+        {#if status && !status.exists}<p class="bad">App chưa thấy file log của game. Kiểm tra đường dẫn trong Cài đặt.</p>{/if}
+      </div>
+    {:else if page === "build" || !hasBuild}
+      <BuildPicker character={current} onchosen={async () => { await checkBuild(); page = "now"; }} />
+    {:else}
+      <BuildView character={current} page={page as BuildPage} {tick} onpick={() => go("build")} onsettings={() => go("settings")} />
+    {/if}
+  </main>
+</div>
 
 <style>
-  :global(body) { font-family: system-ui, sans-serif; background: #15151a; color: #e6e6e6; margin: 0; }
-  main { padding: 16px 24px; max-width: 1100px; }
-  section { margin-bottom: 20px; }
-  label { display: block; margin: 6px 0; }
-  input:not([type="checkbox"]), textarea { width: 100%; box-sizing: border-box; background: #222; color: inherit; border: 1px solid #444; padding: 6px; }
-  .row { display: flex; gap: 12px; }
-  .row label { flex: 1; }
-  button { padding: 6px 14px; }
-  .ok { color: #4ade80; }
-  .bad { color: #f87171; }
-  .warn { background: #3b3214; border: 1px solid #a16207; padding: 8px; margin-bottom: 8px; }
-  .cols { display: flex; gap: 16px; align-items: flex-start; }
-  ol { flex: 1; max-height: 420px; overflow-y: auto; }
-  li.Notable, li.Keystone { font-weight: 600; }
-  li.Keystone { color: #f0c36b; }
-  li.Mastery { color: #93c5fd; }
-  li.done { opacity: 0.45; }
-  .cp { color: #888; font-size: 12px; margin-left: 6px; }
-  .tree { flex: 0 0 320px; }
-  .who { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
-  .who select { background: #222; color: inherit; border: 1px solid #444; padding: 6px; display: block; min-width: 260px; }
-  .manual { flex-basis: 100%; }
-  .manual summary { cursor: pointer; color: #aaa; }
-  .manual select { background: #222; color: inherit; border: 1px solid #444; padding: 6px; display: block; }
-  .guide { background: #16302a; border: 1px solid #2f6b55; border-radius: 6px; padding: 10px 14px; margin-bottom: 16px; }
-  .guide ol { margin: 6px 0 8px; padding-left: 20px; }
-  .guide li { margin: 4px 0; }
-  .help { font-size: 14px; padding: 2px 9px; border-radius: 50%; vertical-align: middle; margin-left: 6px; }
-  .adv { margin-top: 24px; border-top: 1px solid #333; padding-top: 8px; }
-  .adv summary { cursor: pointer; color: #aaa; }
+  .app { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; background: linear-gradient(to right, var(--panel) 239px, var(--line) 239px, var(--line) 240px, transparent 240px); }
+  aside {
+    background: var(--panel); border-right: 1px solid var(--line); padding: 16px 12px;
+    display: flex; flex-direction: column; gap: 14px; position: sticky; top: 0; height: 100vh; box-sizing: border-box;
+  }
+  .logo { font-weight: 700; color: var(--gold); letter-spacing: 0.5px; font-size: 15px; }
+  .char { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .name { font-size: 16px; font-weight: 600; word-break: break-all; }
+  .cls { color: var(--dim); font-size: 12px; }
+  .lv { font-size: 30px; font-weight: 700; color: var(--gold); line-height: 1.1; margin-top: 6px; }
+  .lv small { font-size: 13px; color: var(--dim); font-weight: 400; }
+  .char select { margin-top: 8px; width: 100%; }
+  nav { display: grid; gap: 2px; }
+  nav button { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 8px; background: none; border: 0; text-align: left; }
+  nav button:hover:not(:disabled) { background: var(--panel2); }
+  nav button.on { background: var(--gold-bg); color: var(--gold); box-shadow: inset 3px 0 0 var(--gold); }
+  nav span { width: 18px; text-align: center; }
+  .status { margin-top: auto; font-size: 12px; color: var(--dim); display: grid; gap: 5px; }
+  .status .off { color: #6b6962; }
+  .help { margin-top: 6px; font-size: 12px; padding: 5px 8px; }
+  main { padding: 18px 24px; min-width: 0; }
+  .welcome { margin-bottom: 14px; border-color: #2f6b55; background: #14241f; }
+  .welcome ol { margin: 0 0 10px; padding-left: 20px; }
+  .welcome li { margin: 4px 0; }
+  .linkbtn { background: none; border: 0; color: #93c5fd; padding: 0; text-decoration: underline; }
 </style>

@@ -67,3 +67,14 @@ export const syncPassives = (character: string) => invoke<SyncResult>("sync_pass
 export interface FilterStatus { path: string; base: string | null; stage: string; search: string[] }
 /** Writes poe-companion.filter (suggested gear highlighted) for the character's current stage. */
 export const makeFilter = (character: string) => invoke<FilterStatus>("make_filter", { character });
+
+/** Socket colour per gem: "R" | "G" | "B" | "W" (any). */
+export const gemColours = (names: string[]) => invoke<string[]>("gem_colours", { names });
+/** The current stage of the build the last-seen character follows, for the overlay. */
+export const overlayGuide = () => invoke<GuideStage | null>("overlay_guide");
+/** Hides the overlay and gives the mouse back to the game. */
+export const closeOverlay = () => invoke<void>("close_overlay");
+export const saveOverlayPosition = () => invoke<void>("save_overlay_position");
+
+/** Pages of the main window that show the chosen build. */
+export type BuildPage = "now" | "passive" | "gem" | "gear" | "filter";
