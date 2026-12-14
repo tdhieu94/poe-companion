@@ -1,8 +1,9 @@
 //! Picking a build on poe.ninja inside the app's own "ninja" window.
 //!
-//! The window gets a gold "Dùng build này" button. It presses poe.ninja's own
-//! "Copy PoB code" button, so poe.ninja puts the PoB code on the clipboard,
-//! exactly as when the player clicks it. The clipboard watcher sees the code
+//! The window gets a gold "Dùng build này" button. It copies the PoB code
+//! poe.ninja shows on the character page ("Import code for Path of
+//! Building") to the clipboard, as the player could with poe.ninja's own
+//! copy button. The clipboard watcher sees the code
 //! and, when the ninja window is in front, makes it the build of the
 //! character the window was opened for. Only the one build the player picked
 //! is read; nothing is downloaded from poe.ninja in bulk.
@@ -29,12 +30,39 @@ pub const NINJA_JS: &str = r#"
     window.__pcToastTimer = setTimeout(function () { t.style.display = 'none'; }, 6000);
   }
   window.__pcToast = toast;
-  function copyButton() {
-    var all = document.querySelectorAll('button, a, [role="button"]');
-    for (var i = 0; i < all.length; i++) {
-      if (/copy\s*pob|pob\s*code/i.test(all[i].textContent || '')) return all[i];
+  var CODE = /^[A-Za-z0-9_+\/=-]{200,}$/;
+  // The PoB code poe.ninja shows on a character page ("Import code for
+  // Path of Building" box): an input's value, or a text element.
+  function pobCode() {
+    var fields = document.querySelectorAll('input, textarea');
+    for (var i = 0; i < fields.length; i++) {
+      var v = (fields[i].value || '').trim();
+      if (CODE.test(v)) return v;
+    }
+    var els = document.querySelectorAll('body *');
+    for (var j = 0; j < els.length; j++) {
+      if (els[j].children.length) continue;
+      var t = (els[j].textContent || '').trim();
+      if (CODE.test(t)) return t;
     }
     return null;
+  }
+  function copyText(text) {
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      ta.remove();
+      return ok;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, fallback);
+    }
+    return Promise.resolve(fallback());
   }
   function ensure() {
     if (!document.body) return;
@@ -45,14 +73,16 @@ pub const NINJA_JS: &str = r#"
       b.textContent = '⚔ Dùng build này cho tool';
       b.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483647;padding:12px 18px;border-radius:8px;border:0;background:#c8a35a;color:#1a1408;font:700 15px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.5)';
       b.onclick = function () {
-        var c = copyButton();
-        if (!c) { toast('Bấm vào một nhân vật trong danh sách trước, rồi bấm nút này.'); return; }
+        var code = pobCode();
+        if (!code) { toast('Bấm vào một nhân vật trong danh sách trước, rồi bấm nút này.'); return; }
         toast('Đang lấy build…');
-        c.click();
+        copyText(code).then(function (ok) {
+          if (!ok) toast('Không chép được mã PoB. Bấm nút chép cạnh ô "Import code" của poe.ninja cũng được.');
+        });
       };
       document.body.appendChild(b);
     }
-    b.style.display = (copyButton() || /\/character\//.test(location.pathname)) ? 'block' : 'none';
+    b.style.display = /\/character\//.test(location.pathname) ? 'block' : 'none';
   }
   setInterval(ensure, 700);
   document.addEventListener('DOMContentLoaded', ensure);
