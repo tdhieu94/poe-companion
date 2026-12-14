@@ -89,7 +89,7 @@ pub fn overlay_state(state: State<AppState>) -> Option<crate::watcher::LevelUpPa
 
 // ---- Build library ----
 
-use build_guide::{catalog, download_url, fetch_code, make_guide, make_guide_with_hint, stage_for_level, BuildGuide, CatalogEntry, Defense, Style};
+use build_guide::{catalog, parse_build_input, BuildInput, fetch_code, make_guide, make_guide_with_hint, stage_for_level, BuildGuide, CatalogEntry, Defense, Style};
 use plan_store::PlanStore;
 
 /// Bundled catalog plus builds the user added by link.
@@ -185,19 +185,29 @@ pub fn get_guide(state: State<AppState>, character: String) -> R<Option<GuideVie
     Ok(Some(GuideView { guide, stage, level }))
 }
 
-/// Adds a build from a PoB link (pobb.in, pob.codes, poe.ninja, pastebin) to
-/// the user's own library.
+/// Adds a build from a PoB link (pobb.in, pob.codes, poe.ninja, pastebin) or
+/// a pasted PoB code to the user's own library; with `character`, also makes
+/// it that character's build.
 // async: runs off the main thread, so a slow download never freezes the windows.
 #[tauri::command(async)]
-pub fn add_build_link(state: State<AppState>, link: String) -> R<CatalogEntry> {
-    let link = link.trim().to_string();
-    download_url(&link).ok_or("Link này chưa được hỗ trợ")?;
-    let code = load_code(&state, &link, true)?;
+pub fn add_build_link(state: State<AppState>, link: String, character: Option<String>) -> R<CatalogEntry> {
+    let input = parse_build_input(&link).map_err(|_| "Không nhận ra link hoặc mã Path of Building này")?;
+    let (key, code) = match input {
+        BuildInput::Link(url) => {
+            let code = load_code(&state, &url, true)?;
+            (url, code)
+        }
+        BuildInput::Code { key, code } => {
+            state.store.lock().unwrap().cache_pob(&key, &code).map_err(err)?;
+            (key, code)
+        }
+    };
     let build = pob::decode_build_code(&code).map_err(err)?;
     let guide = make_guide("", &build, &[], Defense::Life);
     let main = guide.stages.last().and_then(|s| s.main_skill.clone()).unwrap_or_default();
     let asc = build.ascendancy.clone().unwrap_or_default();
-    let id = format!("link-{}", link.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>());
+    let id = format!("link-{}", key.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>());
+    let is_link = !key.starts_with("code:");
     let entry = CatalogEntry {
         id: id.clone(),
         name: format!("{main} {}", if asc.is_empty() { &build.class_name } else { &asc }).trim().to_string(),
@@ -205,17 +215,38 @@ pub fn add_build_link(state: State<AppState>, link: String) -> R<CatalogEntry> {
         ascendancy: asc,
         main_skill: main,
         style: Style::Endgame,
-        description: "Build bạn tự thêm từ link.".into(),
+        description: if is_link { "Build bạn tự thêm từ link.".into() } else { "Build bạn tự thêm từ mã PoB.".into() },
         author: String::new(),
-        guide_url: link.clone(),
-        pob_url: link,
+        guide_url: if is_link { key.clone() } else { String::new() },
+        pob_url: key,
         patch: "3.30".into(),
         defense: Defense::Life,
         stages: vec![],
     };
     let json = serde_json::to_string(&entry).map_err(err)?;
     state.store.lock().unwrap().add_custom_build(&id, &json).map_err(err)?;
+    if let Some(c) = character.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+        apply_build(&state, c, &id, false)?;
+    }
     Ok(entry)
+}
+
+/// Opens poe.ninja's build list in its own window (just a browser view: the app
+/// reads nothing from it).
+#[tauri::command]
+pub fn open_ninja_builds(app: tauri::AppHandle) -> R<()> {
+    use tauri::Manager;
+    if let Some(w) = app.get_webview_window("ninja") {
+        let _ = w.unminimize();
+        return w.set_focus().map_err(err);
+    }
+    let url = "https://poe.ninja/poe1/builds".parse().map_err(err)?;
+    tauri::WebviewWindowBuilder::new(&app, "ninja", tauri::WebviewUrl::External(url))
+        .title("poe.ninja Builds")
+        .inner_size(1200.0, 850.0)
+        .build()
+        .map_err(err)?;
+    Ok(())
 }
 
 /// The passive plan saved for `character` when they chose a build.

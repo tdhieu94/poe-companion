@@ -54,6 +54,8 @@ export const listCharacters = () => invoke<Character[]>("list_characters");
 export const chooseBuild = (character: string, entryId: string) => invoke<BuildGuide>("choose_build", { character, entryId });
 export const refreshBuild = (character: string) => invoke<BuildGuide>("refresh_build", { character });
 export const getGuide = (character: string) => invoke<GuideView | null>("get_guide", { character });
-export const addBuildLink = (link: string) => invoke<CatalogEntry>("add_build_link", { link });
+export const addBuildLink = (link: string, character: string | null = null) =>
+  invoke<CatalogEntry>("add_build_link", { link, character });
+export const openNinjaBuilds = () => invoke<void>("open_ninja_builds");
 export const planFor = (character: string) => invoke<StoredPlan | null>("plan_for", { character });
 export const addCharacter = (name: string, cls: string, level: number) => invoke<void>("add_character", { name, class: cls, level });

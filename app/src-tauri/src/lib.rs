@@ -96,6 +96,7 @@ pub fn run() {
             commands::add_build_link,
             commands::plan_for,
             commands::add_character,
+            commands::open_ninja_builds,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

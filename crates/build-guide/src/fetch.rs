@@ -46,6 +46,28 @@ pub fn validate_code(body: &str) -> Result<String, FetchError> {
     Ok(code.to_string())
 }
 
+/// What the user pasted to add a build: a supported PoB link, or a PoB code itself.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BuildInput {
+    Link(String),
+    /// `key` is a stable id for the code ("code:<hash>"), used as its cache url.
+    Code { key: String, code: String },
+}
+
+pub fn parse_build_input(s: &str) -> Result<BuildInput, FetchError> {
+    let s = s.trim();
+    if download_url(s).is_some() {
+        return Ok(BuildInput::Link(s.to_string()));
+    }
+    let code = validate_code(s).map_err(|_| FetchError::Unsupported)?;
+    // FNV-1a: stable across builds, unlike std's hasher.
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in code.bytes() {
+        h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+    }
+    Ok(BuildInput::Code { key: format!("code:{h:016x}"), code })
+}
+
 pub fn fetch_code(link: &str) -> Result<String, FetchError> {
     let url = download_url(link).ok_or(FetchError::Unsupported)?;
     let body = ureq::get(&url)
@@ -108,6 +130,19 @@ mod tests {
         let xml = r#"<PathOfBuilding><Build level="1" className="Witch"/><Tree><Spec treeVersion="3_30" nodes="1"/></Tree></PathOfBuilding>"#;
         let code = pob::encode_xml_for_test(xml);
         assert_eq!(validate_code(&format!("\n{code}\n")).unwrap(), code);
+    }
+
+    #[test]
+    fn input_link_or_code() {
+        let xml = r#"<PathOfBuilding><Build level="1" className="Witch"/><Tree><Spec treeVersion="3_30" nodes="1"/></Tree></PathOfBuilding>"#;
+        let code = pob::encode_xml_for_test(xml);
+        assert_eq!(parse_build_input(" https://poe.ninja/poe1/pob/9d6ff ").unwrap(), BuildInput::Link("https://poe.ninja/poe1/pob/9d6ff".into()));
+        let BuildInput::Code { key, code: c } = parse_build_input(&format!("{code}\n")).unwrap() else { panic!() };
+        assert_eq!(c, code);
+        assert!(key.starts_with("code:"));
+        assert_eq!(parse_build_input(&code).unwrap(), parse_build_input(&code).unwrap());
+        assert!(matches!(parse_build_input("https://example.com/x"), Err(FetchError::Unsupported)));
+        assert!(matches!(parse_build_input("hello"), Err(FetchError::Unsupported)));
     }
 
     #[test]
