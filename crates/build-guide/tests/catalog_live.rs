@@ -6,7 +6,11 @@ use build_guide::*;
 #[ignore]
 fn catalog_links_live() {
     let mut bad = vec![];
-    for e in catalog() {
+    for (i, e) in catalog().iter().enumerate() {
+        // pobb.in rate-limits bursts (429): space the requests out.
+        if i > 0 {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        }
         match fetch_code(&e.pob_url).map_err(|x| x.to_string()).and_then(|c| pob::decode_build_code(&c).map_err(|x| x.to_string())) {
             Ok(b) => {
                 println!("== {} | class {} / {:?} | lvl {}", e.id, b.class_name, b.ascendancy, b.level);
