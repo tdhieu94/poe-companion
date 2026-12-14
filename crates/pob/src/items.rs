@@ -6,6 +6,9 @@ pub enum Rarity { Normal, Magic, Rare, Unique, Relic }
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Mod { pub text: String, pub crafted: bool, pub fractured: bool }
 
+/// A parsed line plus the PoB variants it belongs to (empty = all variants).
+struct Line { m: Mod, variants: Vec<u32> }
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Item {
     pub id: u32,
@@ -41,12 +44,18 @@ pub fn parse_item_text(id: u32, text: &str) -> Item {
         item.name.clone()
     };
     let rest: Vec<&str> = lines.collect();
+    let selected: Option<u32> =
+        rest.iter().find_map(|l| l.strip_prefix("Selected Variant:")).and_then(|v| v.trim().parse().ok());
+    let keep = |l: &Line| l.variants.is_empty() || selected.map_or(true, |v| l.variants.contains(&v));
     let implicits_at = rest.iter().position(|l| l.starts_with("Implicits:"));
     let body_start = match implicits_at {
         Some(i) => {
             let n: usize = rest[i]["Implicits:".len()..].trim().parse().unwrap_or(0);
             for l in rest.iter().skip(i + 1).take(n) {
-                item.implicits.push(parse_mod(l));
+                let l = parse_line(l);
+                if keep(&l) {
+                    item.implicits.push(l.m);
+                }
             }
             i + 1 + n
         }
@@ -59,18 +68,23 @@ pub fn parse_item_text(id: u32, text: &str) -> Item {
         if i < body_start || is_metadata(l) {
             continue;
         }
-        item.explicits.push(parse_mod(l));
+        let l = parse_line(l);
+        if keep(&l) {
+            item.explicits.push(l.m);
+        }
     }
     item
 }
 
-const METADATA: [&str; 30] = [
+const METADATA: [&str; 31] = [
+    "Selected Alt Variant",
     "Unique ID:", "Item Level:", "Quality:", "Sockets:", "LevelReq:", "Variant:", "Selected Variant:", "Radius:",
     "Limited to:", "Has Alt Variant", "Has Variants", "Crafted:", "Prefix:", "Suffix:", "Catalyst:", "CatalystQuality:",
     "Talisman Tier:", "Armour:", "Evasion:", "Energy Shield:", "Ward:", "Requires", "League:", "Source:", "Upgrade:",
     "Cluster Jewel Skill:", "Cluster Jewel Node Count:", "ArmourBasePercentile:", "EvasionBasePercentile:", "EnergyShieldBasePercentile:",
 ];
-const STATUS: [&str; 10] = [
+const STATUS: [&str; 13] = [
+    "Searing Exarch Item", "Eater of Worlds Item", "Fractured Item",
     "Corrupted", "Mirrored", "Split", "Shaper Item", "Elder Item", "Crusader Item", "Hunter Item", "Redeemer Item", "Warlord Item", "Synthesised Item",
 ];
 
@@ -78,20 +92,24 @@ fn is_metadata(line: &str) -> bool {
     METADATA.iter().any(|m| line.starts_with(m)) || STATUS.contains(&line)
 }
 
-/// Strips PoB's leading `{tag}` markers, remembering crafted/fractured.
-fn parse_mod(line: &str) -> Mod {
+/// Strips PoB's leading `{tag}` markers, remembering crafted/fractured and `{variant:1,2}`.
+fn parse_line(line: &str) -> Line {
     let mut rest = line;
     let (mut crafted, mut fractured) = (false, false);
+    let mut variants = vec![];
     while let Some(stripped) = rest.strip_prefix('{') {
         let Some(end) = stripped.find('}') else { break };
         match &stripped[..end] {
             "crafted" => crafted = true,
             "fractured" => fractured = true,
+            t if t.starts_with("variant:") => {
+                variants = t["variant:".len()..].split(',').filter_map(|v| v.trim().parse().ok()).collect();
+            }
             _ => {}
         }
         rest = &stripped[end + 1..];
     }
-    Mod { text: rest.trim().to_string(), crafted, fractured }
+    Line { m: Mod { text: rest.trim().to_string(), crafted, fractured }, variants }
 }
 
 #[cfg(test)]
@@ -153,5 +171,13 @@ mod tests {
         assert!(i.explicits.is_empty());
         let i = parse_item_text(1, "Rarity: RARE\n");
         assert_eq!(i.name, "");
+    }
+
+    #[test]
+    fn unique_keeps_only_selected_variant() {
+        let t = "Rarity: UNIQUE\nTabula Rasa\nSimple Robe\nVariant: Pre 3.0\nVariant: Current\nSelected Variant: 2\nSelected Alt Variant: 1\nImplicits: 1\n{variant:1}+5% old implicit\n{variant:1}+10 old mod\n{variant:2}{range:0.5}+20 new mod\nShared mod\nSearing Exarch Item\nEater of Worlds Item\nFractured Item\n";
+        let i = parse_item_text(1, t);
+        assert!(i.implicits.is_empty());
+        assert_eq!(texts(&i.explicits), vec!["+20 new mod", "Shared mod"]);
     }
 }

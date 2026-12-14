@@ -149,20 +149,23 @@ fn apply_build(state: &AppState, character: &str, entry_id: &str, refresh: bool)
     let guide = make_guide_with_hint(&entry.id, &build, &entry.stages, entry.defense, Some(&entry.main_skill));
     let store = state.store.lock().unwrap();
     store.choose_build(character, &entry.id).map_err(err)?;
-    store.save(&entry.name, Some(character), &guide.plan).map_err(err)?;
+    store.save_if_changed(&entry.name, character, &guide.plan).map_err(err)?;
     Ok(guide)
 }
 
-#[tauri::command]
+// async: runs off the main thread, so a slow download never freezes the windows.
+#[tauri::command(async)]
 pub fn choose_build(state: State<AppState>, character: String, entry_id: String) -> R<BuildGuide> {
     apply_build(&state, character.trim(), &entry_id, false)
 }
 
 /// Downloads the chosen build again, ignoring the cache.
-#[tauri::command]
+// async: runs off the main thread, so a slow download never freezes the windows.
+#[tauri::command(async)]
 pub fn refresh_build(state: State<AppState>, character: String) -> R<BuildGuide> {
-    let id = state.store.lock().unwrap().chosen_build(&character).map_err(err)?.ok_or("Nhân vật này chưa chọn build")?;
-    apply_build(&state, &character, &id, true)
+    let character = character.trim();
+    let id = state.store.lock().unwrap().chosen_build(character).map_err(err)?.ok_or("Nhân vật này chưa chọn build")?;
+    apply_build(&state, character, &id, true)
 }
 
 #[derive(Serialize)]
@@ -174,8 +177,9 @@ pub struct GuideView {
 
 #[tauri::command]
 pub fn get_guide(state: State<AppState>, character: String) -> R<Option<GuideView>> {
+    let character = character.trim();
     let store = state.store.lock().unwrap();
-    let Some(guide) = guide_for(&store, &character) else { return Ok(None) };
+    let Some(guide) = guide_for(&store, character) else { return Ok(None) };
     let level = store.characters().map_err(err)?.into_iter().find(|c| c.0 == character).map(|c| c.2).unwrap_or(1);
     let stage = stage_for_level(&guide.stages.iter().map(|s| s.stage.clone()).collect::<Vec<_>>(), level);
     Ok(Some(GuideView { guide, stage, level }))
@@ -183,7 +187,8 @@ pub fn get_guide(state: State<AppState>, character: String) -> R<Option<GuideVie
 
 /// Adds a build from a PoB link (pobb.in, pob.codes, poe.ninja, pastebin) to
 /// the user's own library.
-#[tauri::command]
+// async: runs off the main thread, so a slow download never freezes the windows.
+#[tauri::command(async)]
 pub fn add_build_link(state: State<AppState>, link: String) -> R<CatalogEntry> {
     let link = link.trim().to_string();
     download_url(&link).ok_or("Link này chưa được hỗ trợ")?;

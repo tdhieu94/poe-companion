@@ -114,6 +114,17 @@ impl PlanStore {
         Ok(None)
     }
 
+    /// Like `save` for `character`, but keeps the active plan (and its ticked
+    /// steps) when it has the same title and the same steps.
+    pub fn save_if_changed(&self, title: &str, character: &str, plan: &Plan) -> rusqlite::Result<i64> {
+        if let Some(p) = self.active_for(character)? {
+            if p.title == title && p.plan.steps == plan.steps && p.plan.ascendancy_steps == plan.ascendancy_steps {
+                return Ok(p.id);
+            }
+        }
+        self.save(title, Some(character), plan)
+    }
+
     pub fn cache_pob(&self, url: &str, code: &str) -> rusqlite::Result<()> {
         self.conn.execute("INSERT OR REPLACE INTO pob_cache (url, code) VALUES (?1, ?2)", params![url, code])?;
         Ok(())
@@ -347,5 +358,17 @@ mod tests {
         s.add_custom_build("link-1", "{\"a\":1}").unwrap();
         s.add_custom_build("link-2", "{}").unwrap();
         assert_eq!(s.custom_builds().unwrap(), vec!["{\"a\":1}".to_string(), "{}".to_string()]);
+    }
+
+    #[test]
+    fn save_if_changed_keeps_progress() {
+        let s = mem();
+        let id = s.save_if_changed("RF", "Hieu", &plan()).unwrap();
+        s.set_done(id, 0, true).unwrap();
+        assert_eq!(s.save_if_changed("RF", "Hieu", &plan()).unwrap(), id);
+        assert!(s.get(id).unwrap().unwrap().done[0]);
+        let mut other = plan();
+        other.steps.pop();
+        assert_ne!(s.save_if_changed("RF", "Hieu", &other).unwrap(), id);
     }
 }

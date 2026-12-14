@@ -98,12 +98,16 @@ pub fn stage_hint(guide: Option<&BuildGuide>, level: u32) -> (Option<String>, Ve
         return (None, vec![]);
     }
     let st = &g.stages[stage_for_level(&stages, level)];
-    let gems = st
+    let mut gems: Vec<String> = st
         .gems
         .iter()
         .find(|grp| grp.gems.iter().any(|x| Some(&x.name) == st.main_skill.as_ref()))
         .map(|grp| grp.gems.iter().filter(|x| x.enabled).map(|x| x.name.clone()).collect())
         .unwrap_or_default();
+    if let Some(i) = gems.iter().position(|g| Some(g) == st.main_skill.as_ref()) {
+        let main = gems.remove(i);
+        gems.insert(0, main);
+    }
     (Some(st.stage.title.clone()), gems)
 }
 
@@ -213,5 +217,13 @@ mod tests {
     #[test]
     fn no_build_no_gem_hint() {
         assert_eq!(stage_hint(None, 36), (None, vec![]));
+    }
+
+    #[test]
+    fn hint_puts_main_skill_first() {
+        let mut g = guide();
+        g.stages[1] = stage("Đầu map", 36, 100, &["Hypothermia", "Cold Snap"]);
+        g.stages[1].main_skill = Some("Cold Snap".into());
+        assert_eq!(stage_hint(Some(&g), 36).1, vec!["Cold Snap".to_string(), "Hypothermia".to_string()]);
     }
 }
