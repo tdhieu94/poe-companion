@@ -75,3 +75,6 @@ export const overlayGuide = () => invoke<GuideStage | null>("overlay_guide");
 /** Hides the overlay and gives the mouse back to the game. */
 export const closeOverlay = () => invoke<void>("close_overlay");
 export const saveOverlayPosition = () => invoke<void>("save_overlay_position");
+
+/** Pages of the main window that show the chosen build. */
+export type BuildPage = "now" | "passive" | "gem" | "gear" | "filter";

@@ -54,7 +54,7 @@
 </div>
 
 <style>
-  .card { background: #1e1e26; border: 1px solid #333; border-radius: 6px; padding: 10px 12px; margin-top: 10px; }
+
   .hint { color: #999; font-size: 0.9em; }
   .ok { color: #7c7; }
   .bad { color: #e77; }
