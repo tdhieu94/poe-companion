@@ -42,10 +42,7 @@ pub fn run() {
             let settings = Settings::load(&settings_path);
             let store = PlanStore::open(&dir.join("plans.sqlite"))?;
 
-            if let Some(overlay) = app.get_webview_window("overlay") {
-                overlay.set_ignore_cursor_events(true)?;
-                overlay.set_position(tauri::LogicalPosition::new(settings.overlay_x, settings.overlay_y))?;
-            }
+            let (ox, oy) = (settings.overlay_x, settings.overlay_y);
 
             // The hotkey only toggles our own window; nothing is sent to the game.
             let hotkey = settings.hotkey.clone();
@@ -69,6 +66,15 @@ pub fn run() {
                 interactive: Mutex::new(false),
                 last_level: Mutex::new(None),
             });
+            // Windows are created only now (tauri.conf.json has "create": false):
+            // their pages call commands right away, which need AppState managed.
+            for cfg in &app.config().app.windows {
+                tauri::WebviewWindowBuilder::from_config(app.handle(), cfg)?.build()?;
+            }
+            if let Some(overlay) = app.get_webview_window("overlay") {
+                overlay.set_ignore_cursor_events(true)?;
+                overlay.set_position(tauri::LogicalPosition::new(ox, oy))?;
+            }
             watcher::spawn(app.handle().clone());
             Ok(())
         })
@@ -89,6 +95,7 @@ pub fn run() {
             commands::get_guide,
             commands::add_build_link,
             commands::plan_for,
+            commands::add_character,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

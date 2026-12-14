@@ -10,18 +10,33 @@ pub struct LogTailer {
     partial: Vec<u8>,
 }
 
-/// How much of the end of Client.txt to search (the file can be hundreds of MB).
-const LOOKBACK: u64 = 8 * 1024 * 1024;
-
-/// The newest level-up line in the last few MB of the log, so the app knows
-/// the current character as soon as it starts.
+/// The newest level-up line anywhere in the log (read backwards from the end,
+/// so a huge Client.txt costs only as much as it takes to find one), so the
+/// app knows the current character as soon as it starts.
 pub fn last_level_up(path: &std::path::Path) -> Option<LogEvent> {
+    last_level_up_chunked(path, 1024 * 1024)
+}
+
+pub(crate) fn last_level_up_chunked(path: &std::path::Path, chunk: u64) -> Option<LogEvent> {
     let mut file = File::open(path).ok()?;
-    let len = file.metadata().ok()?.len();
-    file.seek(SeekFrom::Start(len.saturating_sub(LOOKBACK))).ok()?;
-    let mut buf = Vec::new();
-    file.read_to_end(&mut buf).ok()?;
-    String::from_utf8_lossy(&buf).lines().rev().find_map(parse_line)
+    let mut pos = file.metadata().ok()?.len();
+    // Bytes after `pos` not yet scanned: the start of a line cut by the previous chunk edge.
+    let mut tail: Vec<u8> = Vec::new();
+    while pos > 0 {
+        let start = pos.saturating_sub(chunk);
+        let mut buf = vec![0u8; (pos - start) as usize];
+        file.seek(SeekFrom::Start(start)).ok()?;
+        file.read_exact(&mut buf).ok()?;
+        buf.extend_from_slice(&tail);
+        // Keep the first (possibly partial) line for the next round unless at file start.
+        let cut = if start == 0 { 0 } else { buf.iter().position(|&b| b == b'\n').map(|i| i + 1).unwrap_or(buf.len()) };
+        if let Some(ev) = String::from_utf8_lossy(&buf[cut..]).lines().rev().find_map(parse_line) {
+            return Some(ev);
+        }
+        tail = buf[..cut].to_vec();
+        pos = start;
+    }
+    None
 }
 
 impl LogTailer {
@@ -174,5 +189,20 @@ mod tests {
         assert!(last_level_up(&p).is_none());
         append(&p, &format!("{PREFIX}You have entered town.\n"));
         assert!(last_level_up(&p).is_none());
+    }
+
+    #[test]
+    fn last_level_up_far_back_and_split_across_chunks() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("Client.txt");
+        append(&p, &format!("{PREFIX}Hieu (Juggernaut) is now level 92\n"));
+        for _ in 0..500 {
+            append(&p, &format!("{PREFIX}You have entered Karui Shores.\n"));
+        }
+        // Small chunks so the level-up line is many chunks back and split by a chunk edge.
+        for chunk in [7, 64, 1000] {
+            let ev = last_level_up_chunked(&p, chunk).unwrap();
+            assert_eq!(ev, LogEvent::LevelUp { character: "Hieu".into(), class: "Juggernaut".into(), level: 92 });
+        }
     }
 }

@@ -37,6 +37,28 @@ impl Settings {
 
 /// The user's path when set (even if the file doesn't exist yet), otherwise
 /// the first default location that exists, otherwise the first default.
+/// Usual install folders on drives C–K (the game is often not on C:).
+const INSTALL_DIRS: [&str; 5] = [
+    r"Program Files (x86)\Steam\steamapps\common\Path of Exile",
+    r"Program Files (x86)\Grinding Gear Games\Path of Exile",
+    r"Program Files\Grinding Gear Games\Path of Exile",
+    r"SteamLibrary\steamapps\common\Path of Exile",
+    r"Games\Path of Exile",
+];
+
+pub fn default_client_txt() -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = DEFAULT_CLIENT_TXT.iter().map(PathBuf::from).collect();
+    for drive in 'C'..='K' {
+        for dir in INSTALL_DIRS {
+            let p = PathBuf::from(format!(r"{drive}:\{dir}\logs\Client.txt"));
+            if !v.contains(&p) {
+                v.push(p);
+            }
+        }
+    }
+    v
+}
+
 pub fn resolve_client_txt(setting: Option<&str>, candidates: &[PathBuf]) -> PathBuf {
     if let Some(s) = setting.map(str::trim).filter(|s| !s.is_empty()) {
         return PathBuf::from(s);
@@ -85,5 +107,13 @@ mod tests {
         std::fs::write(&p, r#"{"overlay_x": 99}"#).unwrap();
         assert_eq!(Settings::load(&p).overlay_x, 99);
         assert_eq!(Settings::load(&p).hotkey, "Ctrl+Shift+O");
+    }
+
+    #[test]
+    fn defaults_cover_other_drives() {
+        let d = default_client_txt();
+        assert_eq!(d[0], PathBuf::from(DEFAULT_CLIENT_TXT[0]));
+        assert!(d.contains(&PathBuf::from(r"F:\Program Files (x86)\Grinding Gear Games\Path of Exile\logs\Client.txt")));
+        assert!(d.contains(&PathBuf::from(r"D:\SteamLibrary\steamapps\common\Path of Exile\logs\Client.txt")));
     }
 }
