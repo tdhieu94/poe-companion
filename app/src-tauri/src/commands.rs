@@ -231,16 +231,28 @@ pub fn add_build_link(state: State<AppState>, link: String, character: Option<St
     Ok(entry)
 }
 
-/// Opens poe.ninja's build list in its own window (just a browser view: the app
-/// reads nothing from it).
+/// poe.ninja's league slug for the build list; update with the catalog each league (3.30 = Covens of Umbra).
+const NINJA_LEAGUE: &str = "covens";
+
+pub fn ninja_builds_url(class: Option<&str>) -> String {
+    let base = format!("https://poe.ninja/poe1/builds/{NINJA_LEAGUE}");
+    match class.map(str::trim).filter(|c| !c.is_empty()) {
+        Some(c) => format!("{base}?class={}", c.replace(' ', "%20")),
+        None => base,
+    }
+}
+
+/// Opens poe.ninja's build list (filtered to `class`, a class or ascendancy
+/// name) in its own window: just a browser view, the app reads nothing from it.
 #[tauri::command]
-pub fn open_ninja_builds(app: tauri::AppHandle) -> R<()> {
+pub fn open_ninja_builds(app: tauri::AppHandle, class: Option<String>) -> R<()> {
     use tauri::Manager;
+    let url: tauri::Url = ninja_builds_url(class.as_deref()).parse().map_err(err)?;
     if let Some(w) = app.get_webview_window("ninja") {
+        w.navigate(url).map_err(err)?;
         let _ = w.unminimize();
         return w.set_focus().map_err(err);
     }
-    let url = "https://poe.ninja/poe1/builds".parse().map_err(err)?;
     tauri::WebviewWindowBuilder::new(&app, "ninja", tauri::WebviewUrl::External(url))
         .title("poe.ninja Builds")
         .inner_size(1200.0, 850.0)
@@ -267,4 +279,16 @@ pub fn add_character(state: State<AppState>, name: String, class: String, level:
     state.store.lock().unwrap().see_character(name, &class, level).map_err(err)?;
     *state.last_level.lock().unwrap() = Some((name.to_string(), level));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ninja_url_filters_by_class() {
+        assert_eq!(ninja_builds_url(None), "https://poe.ninja/poe1/builds/covens");
+        assert_eq!(ninja_builds_url(Some("Juggernaut")), "https://poe.ninja/poe1/builds/covens?class=Juggernaut");
+        assert_eq!(ninja_builds_url(Some(" ")), "https://poe.ninja/poe1/builds/covens");
+    }
 }

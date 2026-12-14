@@ -106,7 +106,10 @@
   <div class="ninja">
     <h3>Hoặc lấy build đang hot từ poe.ninja</h3>
     <ol>
-      <li><button onclick={() => openNinjaBuilds()}>Mở poe.ninja Builds</button> rồi lọc theo class / skill bạn thích.</li>
+      <li>
+        <button onclick={() => openNinjaBuilds(asc || cls || null)}>Mở poe.ninja Builds{asc || cls ? ` (${asc || cls})` : ""}</button>
+        — đã lọc sẵn theo Class/Ascendancy bạn chọn ở trên.
+      </li>
       <li>Bấm vào một nhân vật, tìm nút <b>Path of Building</b> và sao chép link (hoặc mã) PoB.</li>
       <li>Dán vào ô dưới và bấm <b>Dùng build này</b>: app tạo hướng dẫn theo cấp và chọn luôn cho {character}.</li>
     </ol>
