@@ -99,6 +99,12 @@
     }
   }
 
+  let showGuide = $state(localStorage.getItem("guideSeen") !== "1");
+  function hideGuide() {
+    localStorage.setItem("guideSeen", "1");
+    showGuide = false;
+  }
+
   let tick = $state(0);
   listen<string>("character-seen", async () => {
     const had = characters.length;
@@ -111,7 +117,19 @@
 </script>
 
 <main>
-  <h1>POE Companion</h1>
+  <h1>POE Companion <button class="help" onclick={() => (showGuide = true)} title="Hướng dẫn">?</button></h1>
+
+  {#if showGuide}
+    <div class="guide">
+      <b>Dùng app trong 3 bước</b>
+      <ol>
+        <li><b>Chọn nhân vật và build</b> ở cửa sổ này (app tự nhận nhân vật từ log game; không thấy thì tự nhập).</li>
+        <li><b>Xem tab "Bây giờ làm gì"</b>: passive lấy tiếp, gem cần gắn, đồ nên tìm cho đúng cấp hiện tại.</li>
+        <li><b>Vào game chơi bình thường</b> (Display Mode: Windowed Fullscreen). Mỗi lần lên cấp, overlay hiện passive tiếp theo; bấm <b>Ctrl+Shift+O</b> để mở/tắt overlay và bấm ✓ khi đã lấy.</li>
+      </ol>
+      <button onclick={hideGuide}>Đã hiểu</button>
+    </div>
+  {/if}
 
   {#if loadError}<p class="bad">Lỗi khi tải: {loadError} <button onclick={load}>Thử lại</button></p>{/if}
 
@@ -236,6 +254,10 @@
   .manual { flex-basis: 100%; }
   .manual summary { cursor: pointer; color: #aaa; }
   .manual select { background: #222; color: inherit; border: 1px solid #444; padding: 6px; display: block; }
+  .guide { background: #16302a; border: 1px solid #2f6b55; border-radius: 6px; padding: 10px 14px; margin-bottom: 16px; }
+  .guide ol { margin: 6px 0 8px; padding-left: 20px; }
+  .guide li { margin: 4px 0; }
+  .help { font-size: 14px; padding: 2px 9px; border-radius: 50%; vertical-align: middle; margin-left: 6px; }
   .adv { margin-top: 24px; border-top: 1px solid #333; padding-top: 8px; }
   .adv summary { cursor: pointer; color: #aaa; }
 </style>

@@ -6,13 +6,15 @@
 
   let { character, tick = 0, onchange }: { character: string; tick?: number; onchange: () => void } = $props();
 
-  type Tab = "passive" | "gem" | "gear" | "jewel";
+  import NowPanel from "./NowPanel.svelte";
+
+  type Tab = "now" | "passive" | "gem" | "gear" | "jewel";
   let view = $state<GuideView | null>(null);
   let entry = $state<CatalogEntry | null>(null);
   let plan = $state<StoredPlan | null>(null);
   let svg = $state("");
   let selected = $state(0);
-  let tab = $state<Tab>("passive");
+  let tab = $state<Tab>("now");
   let error = $state("");
   let busy = $state(false);
 
@@ -89,12 +91,22 @@
     </div>
 
     <div class="tabs">
-      {#each [["passive", "Passive"], ["gem", "Gem"], ["gear", "Trang bị"], ["jewel", "Jewel"]] as [k, label]}
+      {#each [["now", "Bây giờ làm gì"], ["passive", "Passive"], ["gem", "Gem"], ["gear", "Trang bị"], ["jewel", "Jewel"]] as [k, label]}
         <button class:active={tab === k} onclick={() => (tab = k as Tab)}>{label}</button>
       {/each}
     </div>
 
-    {#if tab === "passive"}
+    {#if tab === "now" && st}
+      {#if selected !== view.stage}<p class="hint">Đang xem mốc khác, không phải mốc hiện tại của bạn.</p>{/if}
+      <NowPanel
+        {st}
+        prev={view.guide.stages[selected - 1] ?? null}
+        next={view.guide.stages[selected + 1] ?? null}
+        {plan}
+        level={view.level}
+        ontick={(i) => toggle(i, true)}
+      />
+    {:else if tab === "passive"}
       {#if plan}
         {#if plan.plan.warnings.length}
           <div class="warn">{#each plan.plan.warnings as w}<div>{w}</div>{/each}</div>
