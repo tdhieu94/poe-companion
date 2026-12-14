@@ -5,7 +5,9 @@ import type { PriceResult } from "./api";
 export const prices = $state({ history: [] as PriceResult[], pending: false, error: "" });
 
 export function addPrice(r: PriceResult) {
-  prices.history = [r, ...prices.history].slice(0, 12);
+  // A rare comes twice: first quick, then again (same id) with trade listings.
+  const rest = prices.history.filter((h) => h.id !== r.id);
+  prices.history = [r, ...rest].slice(0, 12);
   prices.error = "";
   prices.pending = false;
 }

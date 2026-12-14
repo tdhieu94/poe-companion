@@ -110,7 +110,13 @@
     price = e.payload;
     pricePending = false;
     clearTimeout(priceTimer);
-    priceTimer = setTimeout(() => (price = null), HIDE_AFTER_MS);
+    // Rares get longer to read; while the overlay takes clicks the card
+    // stays so the player can change the stat lines.
+    const ms = e.payload.item.rarity === "Rare" ? 2 * HIDE_AFTER_MS : HIDE_AFTER_MS;
+    priceTimer = setTimeout(function hide() {
+      if (interactive) priceTimer = setTimeout(hide, HIDE_AFTER_MS);
+      else price = null;
+    }, ms);
     scheduleHide();
   });
   listen("price-error", () => (pricePending = false));
@@ -128,7 +134,7 @@
   {#if pricePending && !price}<div class="price">Đang tra giá…</div>{/if}
   {#if price}
     <div class="price">
-      <PriceCard r={price} clickable={interactive} />
+      <PriceCard r={price} clickable={interactive} compact />
       {#if !interactive}<div class="hint">Bấm Ctrl+Shift+O để mở trang trade.</div>{/if}
     </div>
   {/if}

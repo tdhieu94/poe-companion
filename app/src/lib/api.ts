@@ -85,9 +85,27 @@ export interface Item {
   quality: number; corrupted: boolean; map_tier: number | null; stack: number | null; item_level: number | null;
 }
 export interface Price { chaos: number; divine: number; total_chaos: number; listings: number | null; matched: string }
-export interface PriceResult { item: Item; price: Price | null; league: string; trade_url: string }
+export interface TradeFilter { id: string; text: string; value: number | null; min: number | null; enabled: boolean }
+export interface RareListing { amount: number; currency: string; chaos: number | null; seller: string; indexed: string }
+export interface RareResult { filters: TradeFilter[]; listings: RareListing[]; total: number; url: string; estimate: number | null }
+export interface PriceResult {
+  id: number; text: string; item: Item; price: Price | null; league: string; trade_url: string;
+  rare: RareResult | null; rare_pending: boolean; rare_error: string | null;
+}
 /** Prices item text copied in game with Ctrl+C. */
 export const priceCheck = (text: string) => invoke<PriceResult>("price_check", { text });
+/** Searches the trade site again for a rare with the chosen stat lines. */
+export const rareSearch = (text: string, filters: TradeFilter[]) => invoke<RareResult>("rare_search", { text, filters });
+/** "12c" / "1.5c" for a chaos amount. */
+export const fmtChaos = (c: number) => (c >= 10 ? `${Math.round(c)}c` : `${c.toFixed(1)}c`);
+/** "5 phút" style age of a listing. */
+export function ago(iso: string): string {
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (!isFinite(m)) return "";
+  if (m < 60) return `${m} phút`;
+  if (m < 48 * 60) return `${Math.round(m / 60)} giờ`;
+  return `${Math.round(m / 1440)} ngày`;
+}
 export const openTrade = (url: string) => invoke<void>("open_trade", { url });
 
 /** "12.5c" / "3.2 div" — divines once an item is worth at least one. */

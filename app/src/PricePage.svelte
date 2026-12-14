@@ -35,7 +35,7 @@
     <ol>
       <li>Trong game, di chuột lên món đồ và bấm <kbd>Ctrl+C</kbd> (game tự chép nội dung món đồ).</li>
       <li>Giá hiện ngay trên overlay và ở trang này. Unique, gem, currency, thẻ bài, map… lấy giá từ poe.ninja.</li>
-      <li>Đồ rare: giá tùy dòng chỉ số, bấm <b>Xem trên trang trade</b> để so với đồ đang bán.</li>
+      <li>Đồ rare: app chọn sẵn các dòng chỉ số chính (life, kháng, tốc chạy…), tìm trên trang trade chính thức và hiện các món tương tự rẻ nhất. Bật/tắt dòng hoặc sửa mức tối thiểu rồi bấm <b>Tìm lại</b>.</li>
     </ol>
     <label class="inline"><input type="checkbox" bind:checked={onCopy} onchange={saveSettings} /> Tự tra giá khi bấm Ctrl+C trong game</label>
   </div>

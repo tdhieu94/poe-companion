@@ -51,6 +51,9 @@ pub struct PriceDb {
     pub league: String,
     stash: HashMap<&'static str, Vec<StashLine>>,
     exchange: HashMap<String, f64>,
+    /// Exchange price by poe.ninja id ("divine", "exalted"), which matches
+    /// the currency ids the trade site uses in listings.
+    by_id: HashMap<String, f64>,
 }
 
 impl PriceDb {
@@ -92,12 +95,21 @@ impl PriceDb {
         for l in &r.lines {
             let name = names.get(l.id.as_str()).copied().unwrap_or(l.id.as_str());
             self.exchange.insert(name.to_lowercase(), l.primary_value);
+            self.by_id.insert(l.id.clone(), l.primary_value);
         }
         Ok(r.lines.len())
     }
 
     fn lines<'a>(&'a self, kinds: &[&str], name: &str) -> Vec<&'a StashLine> {
         kinds.iter().filter_map(|k| self.stash.get(*k)).flatten().filter(|l| l.name.eq_ignore_ascii_case(name)).collect()
+    }
+
+    /// Chaos value of one unit of a trade-site currency id ("chaos" = 1).
+    pub fn chaos_per(&self, currency_id: &str) -> Option<f64> {
+        if currency_id == "chaos" {
+            return Some(1.0);
+        }
+        self.by_id.get(currency_id).copied()
     }
 
     fn divine(&self) -> Option<f64> {
@@ -230,6 +242,7 @@ mod tests {
         assert_eq!((p.chaos, p.total_chaos), (1.0, 7.0));
         let d = db().price(&item("Item Class: Divination Cards\nRarity: Divination Card\nThe Doctor\n--------\nStack Size: 1/8\n")).unwrap();
         assert_eq!(d.divine, 25.0);
+        assert_eq!((db().chaos_per("divine"), db().chaos_per("chaos"), db().chaos_per("mirror")), (Some(200.0), Some(1.0), None));
     }
 
     #[test]
