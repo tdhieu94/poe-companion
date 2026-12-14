@@ -1,0 +1,11 @@
+[package]
+name = "poe-log"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde.workspace = true
+regex.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
