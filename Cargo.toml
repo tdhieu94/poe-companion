@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/poe-log"]
+members = ["crates/poe-log", "crates/pob"]
 
 [workspace.package]
 edition = "2021"
@@ -13,3 +13,6 @@ serde_json = "1"
 thiserror = "2"
 regex = "1"
 tempfile = "3"
+flate2 = "1"
+base64 = "0.22"
+roxmltree = "0.20"
