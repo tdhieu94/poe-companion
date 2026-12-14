@@ -34,6 +34,11 @@ impl PlanStore {
                 plan_id INTEGER NOT NULL REFERENCES plans(id),
                 idx INTEGER NOT NULL,
                 PRIMARY KEY (plan_id, idx)
+            );
+            CREATE TABLE IF NOT EXISTS pob_cache (url TEXT PRIMARY KEY, code TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS character_builds (character TEXT PRIMARY KEY, entry_id TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS characters (
+                name TEXT PRIMARY KEY, class TEXT NOT NULL, level INTEGER NOT NULL, seen INTEGER NOT NULL
             );",
         )?;
         Ok(Self { conn })
@@ -104,6 +109,47 @@ impl PlanStore {
             }
         }
         Ok(None)
+    }
+
+    pub fn cache_pob(&self, url: &str, code: &str) -> rusqlite::Result<()> {
+        self.conn.execute("INSERT OR REPLACE INTO pob_cache (url, code) VALUES (?1, ?2)", params![url, code])?;
+        Ok(())
+    }
+
+    pub fn cached_pob(&self, url: &str) -> rusqlite::Result<Option<String>> {
+        self.conn.query_row("SELECT code FROM pob_cache WHERE url = ?1", params![url], |r| r.get(0)).optional()
+    }
+
+    /// The build library entry `character` follows; replaces any earlier choice.
+    pub fn choose_build(&self, character: &str, entry_id: &str) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO character_builds (character, entry_id) VALUES (?1, ?2)",
+            params![character, entry_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn chosen_build(&self, character: &str) -> rusqlite::Result<Option<String>> {
+        self.conn
+            .query_row("SELECT entry_id FROM character_builds WHERE character = ?1", params![character], |r| r.get(0))
+            .optional()
+    }
+
+    /// Records a character seen in the log (level-up), most recent last.
+    pub fn see_character(&self, name: &str, class: &str, level: u32) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO characters (name, class, level, seen)
+             VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(seen), 0) + 1 FROM characters))",
+            params![name, class, level],
+        )?;
+        Ok(())
+    }
+
+    /// (name, class, level), most recently seen first.
+    pub fn characters(&self) -> rusqlite::Result<Vec<(String, String, u32)>> {
+        let mut st = self.conn.prepare("SELECT name, class, level FROM characters ORDER BY seen DESC")?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
     }
 
     fn find(&self, where_sql: &str, args: impl rusqlite::Params) -> rusqlite::Result<Option<StoredPlan>> {
@@ -237,5 +283,41 @@ mod tests {
         let s = mem();
         let id = s.save("A", None, &plan()).unwrap();
         assert!(s.set_done(id, 99, true).is_err());
+    }
+
+    #[test]
+    fn pob_cache_roundtrip() {
+        let s = mem();
+        assert_eq!(s.cached_pob("https://pobb.in/a").unwrap(), None);
+        s.cache_pob("https://pobb.in/a", "CODE1").unwrap();
+        s.cache_pob("https://pobb.in/a", "CODE2").unwrap();
+        assert_eq!(s.cached_pob("https://pobb.in/a").unwrap().as_deref(), Some("CODE2"));
+    }
+
+    #[test]
+    fn no_build_chosen_returns_none() {
+        let s = mem();
+        s.choose_build("Other", "rf-chieftain").unwrap();
+        assert_eq!(s.chosen_build("Hieu").unwrap(), None);
+    }
+
+    #[test]
+    fn choose_build_replaces_previous() {
+        let s = mem();
+        s.choose_build("Hieu", "rf-chieftain").unwrap();
+        s.choose_build("Hieu", "srs-necromancer").unwrap();
+        assert_eq!(s.chosen_build("Hieu").unwrap().as_deref(), Some("srs-necromancer"));
+    }
+
+    #[test]
+    fn characters_newest_first() {
+        let s = mem();
+        s.see_character("A", "Witch", 10).unwrap();
+        s.see_character("B", "Marauder", 5).unwrap();
+        s.see_character("A", "Witch", 11).unwrap();
+        assert_eq!(
+            s.characters().unwrap(),
+            vec![("A".to_string(), "Witch".to_string(), 11), ("B".to_string(), "Marauder".to_string(), 5)]
+        );
     }
 }
